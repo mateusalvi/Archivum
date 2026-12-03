@@ -89,15 +89,16 @@ local function open(e)
   end
 end
 
--- y (0.17): the box's top below f's top edge (the book's title band).
-function S:Attach(f, x, y)
+-- y (0.17): the box's top below f's top edge (the book's title band);
+-- w, h its size (default 230 x 20).
+function S:Attach(f, x, y, w, h)
   if self.box then return end
   local top = f:GetFrameLevel()
   if f.NineSlice then top = math.max(top, f.NineSlice:GetFrameLevel()) end
 
-  local box = ns.SearchBox(f, 20, "Search everything", function(text) S:Changed(text) end)
+  local box = ns.SearchBox(f, h or 20, "Search everything", function(text) S:Changed(text) end)
   box:SetPoint("TOPLEFT", f, "TOPLEFT", x, y or -1)
-  box:SetWidth(230)
+  box:SetWidth(w or 230)
   box:SetFrameLevel(top + 10)
   self.box = box
   local eb = box.edit
@@ -106,7 +107,7 @@ function S:Attach(f, x, y)
   -- The preview list, under the box and over the page.
   local list = ns.DialogPanel(f)
   list:SetFrameStrata("DIALOG")
-  list:SetWidth(WIDTH)
+  list:SetWidth(math.max(WIDTH, w or 0))
   list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 2, -2)
   list:EnableMouse(true)
   list:Hide()

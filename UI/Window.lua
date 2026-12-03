@@ -4,7 +4,8 @@ local W = { tabs = {}, order = {} }
 ns.Window = W
 
 -- 0.17: the window is an open book. A leather cover (gold tooling, brass
--- corner guards) holds two parchment pages split by the spine in the very
+-- corner guards) holds two pages (the game's spellbook page where the
+-- client has it, else our parchment) split by the spine in the very
 -- middle; the tabs are silk ribbon bookmarks hanging over the top of the
 -- pages. The list of every tab fills the left page and its entry the right
 -- one (ns.LIST_W, ns.SPINE_GAP).
@@ -13,28 +14,45 @@ ns.Window = W
 -- never stretch; the corner grip (and Options > Scale) scales it evenly.
 --
 -- Layout, in the book's own pixels:
-local WIDTH, HEIGHT = 1060, 660
-local SIDE, TOP, BOTTOM = 18, 56, 30   -- cover showing around the pages
-local PAGE_W = (WIDTH - 2 * SIDE) / 2  -- 512: one parchment tile across
-local PAGE_H = HEIGHT - TOP - BOTTOM
-local OUTER, GUTTER = 16, 18           -- page margins: outer edge, at the spine
-local RIBBON_ROOM = 40                 -- page top kept for the ribbons
-local FOOT = 12                        -- page bottom margin
+-- Each page is the game's spellbook page drawn whole: as tall as the page
+-- room, as wide as the art's own shape then makes it (810 x 646 once the
+-- rows above its border are cut), so the two meet at the spine as the
+-- spellbook's do.
+local HEIGHT = 688
+local SIDE, TOP, BOTTOM = 12, 38, 12   -- cover showing around the pages (the top holds the title band)
+local GOLD_INSET = 9                   -- the cover's tooled gold line, in from its edges
+local RIBBON_DROP = 6                  -- the ribbons' tops below the page's top
+local PAGE_H = HEIGHT - TOP - BOTTOM   -- 636
+-- 0.17: 10% narrower than the art's own shape (the user's call: the art
+-- may be squeezed a little across; it stays whole).
+local SQUEEZE = 0.9
+local PAGE_W = math.floor(PAGE_H * 810 / 646 * SQUEEZE + 0.5) -- 718
+local WIDTH = 2 * PAGE_W + 2 * SIDE    -- 1618
+-- Page margins, inside the art's border: its outer edge, at the spine.
+local OUTER, GUTTER = 44, 30
+local RIBBON_ROOM = 54                 -- page top kept for the ribbons
+local FOOT = 40                        -- page bottom margin, above its border
 local TILE = 512                       -- ParchmentTile's own size
-local MIN_SCALE, MAX_SCALE = 0.7, 1.4  -- as Options > Scale
+local MIN_SCALE, MAX_SCALE = 0.5, 1.4  -- as Options > Scale
+local SEARCH_W, SEARCH_H = 420, 26     -- Search everything, centred in the title band
+-- Title and search sit midway between the gold line and the ribbons' tops,
+-- the same room above them as below.
+local BAND_MID = (GOLD_INSET + 0.5 + TOP + RIBBON_DROP) / 2
 W.WIDTH, W.HEIGHT, W.MIN_SCALE, W.MAX_SCALE = WIDTH, HEIGHT, MIN_SCALE, MAX_SCALE
 -- Every tab's list fills the left page up to the spine's gutter; the entry
--- starts as far past the spine: the two come out the same width (478).
+-- starts as far past the spine: the two come out the same width (644).
 ns.LIST_W = PAGE_W - OUTER - GUTTER
 ns.SPINE_GAP = 2 * GUTTER
 
--- Ribbons: the 128 x 256 silk drawn RIBBON_W wide, the same scale both
--- ways; only its lower end shows (cropped, never squeezed).
-local RIBBON_W = 72 -- twelve tabs across the book: eleven from the left, Options at the right
-local RIBBON_S = RIBBON_W / 128
+-- Ribbons: the 128 x 256 silk drawn as wide as each ribbon's icon and
+-- name need, the same scale both ways; only its lower end shows (cropped,
+-- never squeezed). Laid out between the cover's corner pieces.
 local RIBBON_LEN, RIBBON_LEN_ON = 38, 48  -- how far a ribbon hangs (the open tab's longer)
-local RIBBON_STEP = RIBBON_W + 6
-local RIBBON_NOTCH = 22 * RIBBON_S        -- the V cut at its end
+local RIBBON_GAP = 4                      -- between ribbons
+local RIBBON_PAD = 7                      -- inside a ribbon, each side
+local RIBBON_ICON = 14
+local RIBBON_ICON_ONLY = RIBBON_ICON + 2 * RIBBON_PAD + 4
+local RIBBON_MIN = 48
 -- Tabs anchored from the right end of the row.
 local RIGHT_TABS = { options = true }
 local RIBBON_TINT = {
@@ -46,7 +64,6 @@ local RIBBON_TINT = {
 local DEFAULT_TINT = { 0.45, 0.30, 0.18 }
 
 local TITLE = "Archivum"
-local SUBTITLE = "Comitê da Tocha"
 -- A small icon before each tab's name: what the tab holds.
 local I = "Interface\\Icons\\"
 local TAB_ICON = {
@@ -97,38 +114,200 @@ local function fade(parent, layer, sub, orient, from, to, color, points)
 end
 
 -- The leather cover: tiled hide, darker towards its rim, a gold tooled line.
+-- Its corners are rounded (ROUND px): the hide is laid in pieces, a cross
+-- of straight bands and four corner squares cut round by a circle mask.
+-- Each piece takes its part of the 256 px tile by texture coordinates, so
+-- the grain runs on across them without a seam.
+local ROUND = 5
+local LEATHER = 256
+local RIM_DEPTH, RIM_ALPHA = 18, 0.25     -- the darker rim (light: a dark one read as a grey band)
+local RIM = { 0.08, 0.04, 0.015 }
+local CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 local function drawCover(f)
-  local hide = tex(f, "BACKGROUND", -8)
-  hide:SetAllPoints()
-  hide:SetTexture(ns.TEX.leather, "REPEAT", "REPEAT")
-  hide:SetHorizTile(true)
-  hide:SetVertTile(true)
-  ns.Vignette(f, 0, 26, 0.55, { 0.08, 0.04, 0.015 })
-  local gold = { 0.84, 0.67, 0.31, 0.6 }
-  for _, s in ipairs({
-    { "TOPLEFT", 9, -9, "TOPRIGHT", -9, -9, "h" }, { "BOTTOMLEFT", 9, 9, "BOTTOMRIGHT", -9, 9, "h" },
-    { "TOPLEFT", 9, -9, "BOTTOMLEFT", 9, 9, "w" }, { "TOPRIGHT", -9, -9, "BOTTOMRIGHT", -9, 9, "w" },
+  local R = ROUND
+  -- a piece of hide over (x0, y0)-(x1, y1), in the book's pixels from its top left
+  local function hide(x0, y0, x1, y1)
+    local t = tex(f, "BACKGROUND", -8)
+    t:SetPoint("TOPLEFT", x0, -y0)
+    t:SetSize(x1 - x0, y1 - y0)
+    t:SetTexture(ns.TEX.leather, "REPEAT", "REPEAT")
+    t:SetTexCoord(x0 / LEATHER, x1 / LEATHER, y0 / LEATHER, y1 / LEATHER)
+    return t
+  end
+  hide(R, 0, WIDTH - R, HEIGHT)          -- the middle, top to bottom
+  hide(0, R, R, HEIGHT - R)              -- the left band
+  hide(WIDTH - R, R, WIDTH, HEIGHT - R)  -- the right band
+  -- the rim's shade along each side, between the corners
+  local dark, clear
+  if CreateColor then
+    dark, clear = CreateColor(RIM[1], RIM[2], RIM[3], RIM_ALPHA), CreateColor(RIM[1], RIM[2], RIM[3], 0)
+  end
+  local function shade(x0, y0, x1, y1, orient, a, b)
+    if not dark then return end
+    local t = tex(f, "BORDER", 7)
+    t:SetPoint("TOPLEFT", x0, -y0)
+    t:SetSize(x1 - x0, y1 - y0)
+    t:SetColorTexture(1, 1, 1, 1)
+    if not pcall(t.SetGradient, t, orient, a, b) then t:Hide() end
+    return t
+  end
+  shade(0, R, RIM_DEPTH, HEIGHT - R, "HORIZONTAL", dark, clear)
+  shade(WIDTH - RIM_DEPTH, R, WIDTH, HEIGHT - R, "HORIZONTAL", clear, dark)
+  shade(R, 0, WIDTH - R, RIM_DEPTH, "VERTICAL", clear, dark)
+  shade(R, HEIGHT - RIM_DEPTH, WIDTH - R, HEIGHT, "VERTICAL", dark, clear)
+  -- the corners: a square of hide and the two shades crossing it, all cut
+  -- by one circle as wide as the corner is round, centred at its inner corner
+  if dark then
+    local partial = CreateColor(RIM[1], RIM[2], RIM[3], RIM_ALPHA * (1 - R / RIM_DEPTH))
+    for _, c in ipairs({ { 0, 0 }, { WIDTH - R, 0 }, { 0, HEIGHT - R }, { WIDTH - R, HEIGHT - R } }) do
+      local x0, y0 = c[1], c[2]
+      local left, top = x0 == 0, y0 == 0
+      local pieces = { hide(x0, y0, x0 + R, y0 + R) }
+      -- the side band's shade over this corner: darkest at the outer edge
+      pieces[2] = shade(x0, y0, x0 + R, y0 + R, "HORIZONTAL", left and dark or partial, left and partial or dark)
+      -- and the top or bottom band's (VERTICAL runs bottom to top)
+      pieces[3] = shade(x0, y0, x0 + R, y0 + R, "VERTICAL", top and partial or dark, top and dark or partial)
+      if f.CreateMaskTexture then
+        local m = f:CreateMaskTexture()
+        m:SetTexture(CIRCLE, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        m:SetSize(2 * R, 2 * R)
+        m:SetPoint("CENTER", f, "TOPLEFT", left and R or (WIDTH - R), -(top and R or (HEIGHT - R)))
+        for _, t in ipairs(pieces) do
+          if t then t:AddMaskTexture(m) end
+        end
+      end
+    end
+  end
+  -- The tooled gold line, 9 px in: Media/GoldLineH and V, a 1 px core
+  -- softly blurred, its strength wavering along it, tiled at their own
+  -- size (8 px across, the core 4.5 px in). Each side starts elsewhere in
+  -- the tile so the four don't waver alike.
+  local G, GLINE, GTILE = GOLD_INSET, 8, 256
+  local off = G + 0.5 - 4.5
+  local lenH, lenV = WIDTH - 2 * G, HEIGHT - 2 * G
+  for _, sd in ipairs({
+    { "H", G, off, 0.00 }, { "H", G, HEIGHT - off - GLINE, 0.41 },
+    { "V", off, G, 0.17 }, { "V", WIDTH - off - GLINE, G, 0.73 },
   }) do
     local t = tex(f, "BACKGROUND", 2)
-    t:SetPoint(s[1], s[2], s[3])
-    t:SetPoint(s[4], s[5], s[6])
-    if s[7] == "h" then t:SetHeight(1) else t:SetWidth(1) end
-    t:SetColorTexture(gold[1], gold[2], gold[3], gold[4])
+    t:SetPoint("TOPLEFT", sd[2], -sd[3])
+    if sd[1] == "H" then
+      t:SetSize(lenH, GLINE)
+      t:SetTexture(ns.TEX.goldLineH, "REPEAT", "CLAMP")
+      t:SetTexCoord(sd[4], sd[4] + lenH / GTILE, 0, 1)
+    else
+      t:SetSize(GLINE, lenV)
+      t:SetTexture(ns.TEX.goldLineV, "CLAMP", "REPEAT")
+      t:SetTexCoord(0, 1, sd[4], sd[4] + lenV / GTILE)
+    end
   end
 end
 
--- One page: the parchment tile at its own size (texture coordinates, so the
--- right page can start elsewhere in the tile and not repeat the left one),
--- shaded where it curves into the spine and along its other edges.
+-- The game's spellbook page, where the client has it: its right-hand page,
+-- and a left-hand one when there is one (else the right one mirrored).
+local BOOK_RIGHT = { "spellbook-Page-Right-C60" }
+local BOOK_LEFT = { "spellbook-Page-Left-C60" }
+-- The solid dark grey background the art has outside its decorated border
+-- (measured on a copy of it, 810 x 682): the rows above the border's
+-- highest ornament are cut off; the rest of it, round the ornaments and in
+-- the corners, is hidden by a mask made from the same copy
+-- (Media/SpellbookPageMask, and mirrored for the left page): 512 px
+-- drawn over 1024 of the copy's, the art in its top left corner.
+local ART_W, ART_H = 810, 682
+local ART_CUT = { top = 36 / ART_H, bottom = 0, outer = 0 }
+local ART_MASK_SPAN = 1024 -- copy px the 512 px mask covers
+local MASK_FILE = { [false] = "SpellbookPageMask", [true] = "SpellbookPageMaskMirror" }
+local function firstAtlas(names)
+  for _, n in ipairs(names) do
+    local info = ns.AtlasInfo and ns.AtlasInfo(n)
+    if info then return info, n end
+  end
+end
+
+-- Paints `p` (PAGE_W x PAGE_H) with a spellbook page: scaled evenly to the
+-- page's height, the spine side cut off where the art is wider (its outer
+-- edge, with the page's own rim, stays). Returns false without the art.
+local function spellbookPage(p, left)
+  local info, mirror
+  if left then
+    info = firstAtlas(BOOK_LEFT)
+    if not info then info, mirror = firstAtlas(BOOK_RIGHT), true end
+  else
+    info = firstAtlas(BOOK_RIGHT)
+  end
+  if not (info and info.width and info.height and info.width > 0 and info.height > 0) then return false end
+  local l, r = info.leftTexCoord or 0, info.rightTexCoord or 1
+  local t, b = info.topTexCoord or 0, info.bottomTexCoord or 1
+  local L0, R0, T0, B0 = l, r, t, b
+  -- the solid background is cut off (a right-hand page's outer edge is
+  -- its right, a left-hand one's its left)
+  local du, dv = r - l, b - t
+  t, b = t + dv * ART_CUT.top, b - dv * ART_CUT.bottom
+  if left and not mirror then l = l + du * ART_CUT.outer else r = r - du * ART_CUT.outer end
+  local artW = info.width * (1 - ART_CUT.outer)
+  local artH = info.height * (1 - ART_CUT.top - ART_CUT.bottom)
+  local s = PAGE_H / artH
+  local drawnW = artW * s * SQUEEZE
+  if drawnW >= PAGE_W - 1 then
+    -- keep as much as fills PAGE_W squeezed by SQUEEZE (all of it, give or
+    -- take a pixel), from the outer edge
+    local cut = (r - l) * math.min(1, PAGE_W / drawnW)
+    if left and not mirror then
+      r = l + cut          -- a left page's outer edge is its left
+    else
+      l = r - cut          -- a right page's is its right
+    end
+  else
+    -- narrower than the page: fit the width, keep the top
+    s = PAGE_W / artW
+    b = t + (b - t) * PAGE_H / (artH * s)
+  end
+  p:SetTexture(info.file or info.filename)
+  if mirror then p:SetTexCoord(r, l, t, b) else p:SetTexCoord(l, r, t, b) end
+  -- The mask, laid so its copy of the art lines up with what is drawn: k
+  -- screen px per copy px; the page's left edge is copy column `col`
+  -- (counted in the mirrored copy for the left page), its top copy row `row`.
+  -- The game's own left-hand page is the right one's mirror image: it takes
+  -- the mirrored mask too, when it is the same size.
+  local f = p:GetParent()
+  local fits = not left or mirror
+  if not fits then
+    local right = firstAtlas(BOOK_RIGHT)
+    fits = right and right.width == info.width and right.height == info.height or false
+  end
+  if f and f.CreateMaskTexture and fits then
+    local k = s * info.width / ART_W             -- up and down
+    local kx = PAGE_W / ((r - l) / (R0 - L0) * ART_W) -- across (squeezed)
+    local col = (mirror and (R0 - r) or (l - L0)) / (R0 - L0) * ART_W
+    local row = (t - T0) / (B0 - T0) * ART_H
+    local m = f:CreateMaskTexture()
+    m:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Media\\" .. MASK_FILE[left and true or false],
+      "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m:SetSize(ART_MASK_SPAN * kx, ART_MASK_SPAN * k)
+    m:SetPoint("TOPLEFT", p, "TOPLEFT", -col * kx, row * k)
+    p:AddMaskTexture(m)
+    p.mask = m
+  end
+  return true
+end
+
+-- One page: the spellbook's, or the parchment tile at its own size (texture
+-- coordinates, so the right page can start elsewhere in the tile and not
+-- repeat the left one), shaded where it curves into the spine and along its
+-- other edges.
 local SHADE = { 0.27, 0.15, 0.05 }
 local function drawPage(f, left)
   local x = left and SIDE or (SIDE + PAGE_W)
   local p = tex(f, "BORDER", 0)
   p:SetPoint("TOPLEFT", x, -TOP)
   p:SetSize(PAGE_W, PAGE_H)
-  p:SetTexture(ns.TEX.parchment, "REPEAT", "REPEAT")
-  local u, v = left and 0 or 0.37, left and 0 or 0.41
-  p:SetTexCoord(u, u + PAGE_W / TILE, v, v + PAGE_H / TILE)
+  local book = spellbookPage(p, left)
+  if not book then
+    p:SetTexture(ns.TEX.parchment, "REPEAT", "REPEAT")
+    local u, v = left and 0 or 0.37, left and 0 or 0.41
+    p:SetTexCoord(u, u + PAGE_W / TILE, v, v + PAGE_H / TILE)
+  end
+  W.spellbookArt = book and true or false
   -- A band `w` px wide along one side of the page, darkest at that side.
   local function band(side, w, alpha, sub)
     local other = side == "LEFT" and "RIGHT" or "LEFT"
@@ -143,9 +322,13 @@ local function drawPage(f, left)
   local spine = left and "RIGHT" or "LEFT"
   local outer = left and "LEFT" or "RIGHT"
   -- into the spine: a wide soft curve and a narrow deep fold
-  band(spine, 90, 0.30, 3)
-  band(spine, 22, 0.32, 3)
-  -- the outer edge and the top and bottom
+  if not book then
+    band(spine, 90, 0.30, 3)
+    band(spine, 22, 0.32, 3)
+  end
+  -- The spellbook's page has its own rim and shading; the tile gets the
+  -- outer edge, the top and bottom, and the leaves under it drawn here.
+  if book then return p end
   band(outer, 40, 0.20, 2)
   band(outer, 10, 0.25, 2)
   fade(f, "BORDER", 2, "VERTICAL", 0, 0.16, SHADE, { { "TOPLEFT", p, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", p, "TOPRIGHT", 0, -26 } })
@@ -161,16 +344,47 @@ local function drawPage(f, left)
   return p
 end
 
--- Brass guards over the cover's corners: one 64 px texture, flipped.
+-- The cover's corners: the bronze filigree of the game's Collections window
+-- (Appearances), scaled evenly and flipped for each corner, flush with the
+-- window's corners; where the
+-- client hasn't got it, our brass guard (one 64 px texture drawn at 48, flipped).
+local FILIGREE = "collections-background-corner"
+local FILIGREE_AT = "TOPLEFT"     -- the corner the art is drawn for (seen in game)
+local FILIGREE_INSET = 0          -- flush with the window's edges
+local FILIGREE_SIZE = 40          -- its longer side
 local CORNER = 48
 local function drawCorners(holder)
-  for _, c in ipairs({ { "TOPLEFT", 0, 1, 0, 1 }, { "TOPRIGHT", 1, 0, 0, 1 },
-                       { "BOTTOMLEFT", 0, 1, 1, 0 }, { "BOTTOMRIGHT", 1, 0, 1, 0 } }) do
+  local info = ns.AtlasInfo and ns.AtlasInfo(FILIGREE)
+  if info and not (info.width and info.width > 0 and info.height and info.height > 0) then info = nil end
+  W.filigree = info and true or false
+  for _, c in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
     local t = tex(holder, "OVERLAY", 5)
-    t:SetSize(CORNER, CORNER)
-    t:SetPoint(c[1])
-    t:SetTexture(ns.TEX.corner)
-    t:SetTexCoord(c[2], c[3], c[4], c[5])
+    -- flip across whichever axes this corner differs from the art's own
+    local flipH = (c:find("LEFT") ~= nil) ~= (FILIGREE_AT:find("LEFT") ~= nil)
+    local flipV = (c:find("TOP") ~= nil) ~= (FILIGREE_AT:find("TOP") ~= nil)
+    if info then
+      local l, r = info.leftTexCoord or 0, info.rightTexCoord or 1
+      local tp, b = info.topTexCoord or 0, info.bottomTexCoord or 1
+      if flipH then l, r = r, l end
+      if flipV then tp, b = b, tp end
+      t:SetTexture(info.file or info.filename)
+      t:SetTexCoord(l, r, tp, b)
+      local k = FILIGREE_SIZE / math.max(info.width, info.height)
+      t:SetSize(info.width * k, info.height * k)
+      local x = c:find("LEFT") and FILIGREE_INSET or -FILIGREE_INSET
+      local y = c:find("TOP") and -FILIGREE_INSET or FILIGREE_INSET
+      t:SetPoint(c, x, y)
+    else
+      -- the brass guard's own art is the top-left corner
+      local gl, gr = 0, 1
+      local gt, gb = 0, 1
+      if c:find("RIGHT") then gl, gr = 1, 0 end
+      if c:find("BOTTOM") then gt, gb = 1, 0 end
+      t:SetTexture(ns.TEX.corner)
+      t:SetTexCoord(gl, gr, gt, gb)
+      t:SetSize(CORNER, CORNER)
+      t:SetPoint(c)
+    end
   end
 end
 
@@ -179,8 +393,8 @@ end
 
 local function newRibbon(f, key, text, icon)
   local b = CreateFrame("Button", nil, f)
-  b:SetWidth(RIBBON_W)
   b.key = key
+  b.w = RIBBON_MIN
   local tint = RIBBON_TINT[key] or DEFAULT_TINT
   b.silk = tex(b, "ARTWORK", 0)
   b.silk:SetAllPoints()
@@ -199,19 +413,46 @@ local function newRibbon(f, key, text, icon)
   b.label:SetText(text)
   b.label:SetShadowColor(0, 0, 0, 0.8)
   b.label:SetShadowOffset(1, -1)
+  b.icon = tex(b, "OVERLAY", 1)
+  b.icon:SetSize(RIBBON_ICON, RIBBON_ICON)
+  b.icon:SetTexture(icon or (I .. "INV_Misc_QuestionMark"))
+  b.icon:SetTexCoord(5 / 64, 59 / 64, 5 / 64, 59 / 64) -- the picture, not its border
+  -- The width the icon and the whole name need.
+  function b:FullWidth()
+    return math.max(RIBBON_MIN, math.ceil(RIBBON_ICON + 3 + (self.label:GetStringWidth() or 0) + 2 * RIBBON_PAD))
+  end
+  -- full: icon and name; else the icon alone (the name is in the tooltip).
+  function b:Fit(full)
+    self.full = full and true or false
+    self.w = full and self:FullWidth() or RIBBON_ICON_ONLY
+    self:SetWidth(self.w)
+    self:Paint()
+  end
 
   local hover = false
   function b:Paint()
     local len = self.lit and RIBBON_LEN_ON or RIBBON_LEN
+    local sc = self.w / 128                -- the silk's drawn scale
+    local notch = 22 * sc                  -- the V cut at its end
     self:SetHeight(len)
     -- the lower `len` px of the silk at its drawn scale
-    self.silk:SetTexCoord(0, 1, 1 - len / RIBBON_S / 256, 1)
+    self.silk:SetTexCoord(0, 1, math.max(0, 1 - len / sc / 256), 1)
     local k = (self.lit and 1.12 or 0.86) * (hover and 1.12 or 1)
     self.silk:SetVertexColor(math.min(1, tint[1] * k), math.min(1, tint[2] * k), math.min(1, tint[3] * k))
-    -- the label sits in the ribbon's full width, above the notch
+    -- icon and name sit across the ribbon, above the notch
+    local y = -(len - notch) / 2 - 1
+    self.icon:ClearAllPoints()
     self.label:ClearAllPoints()
-    self.label:SetPoint("LEFT", self, "TOPLEFT", 4, -(len - RIBBON_NOTCH) / 2 - 1)
-    self.label:SetPoint("RIGHT", self, "TOPRIGHT", -4, -(len - RIBBON_NOTCH) / 2 - 1)
+    if self.full then
+      self.icon:SetPoint("LEFT", self, "TOPLEFT", RIBBON_PAD, y)
+      self.label:SetPoint("LEFT", self.icon, "RIGHT", 3, 0)
+      self.label:SetPoint("RIGHT", self, "TOPRIGHT", -RIBBON_PAD + 2, y)
+      self.label:Show()
+    else
+      self.icon:SetPoint("CENTER", self, "TOP", 0, y)
+      self.label:Hide()
+    end
+    self.icon:SetVertexColor(self.lit and 1 or 0.85, self.lit and 1 or 0.85, self.lit and 1 or 0.85)
     local c = self.lit and { 1, 0.93, 0.72 } or { 0.92, 0.84, 0.66 }
     self.label:SetTextColor(c[1], c[2], c[3])
   end
@@ -243,19 +484,35 @@ end
 -- Scale grip: drag the corner and the whole book scales evenly, its top-left
 -- corner staying where it is. The scale is saved (Options > Scale shows it).
 
-local function clampScale(s) return math.max(MIN_SCALE, math.min(MAX_SCALE, s)) end
+-- Within Options > Scale's range, and never so big the book leaves the screen.
+local function clampScale(s)
+  local top = MAX_SCALE
+  if UIParent and UIParent.GetWidth then
+    local w, h = UIParent:GetWidth() or 0, UIParent:GetHeight() or 0
+    if w > 0 and h > 0 then top = math.min(top, 0.98 * w / WIDTH, 0.98 * h / HEIGHT) end
+  end
+  return math.max(math.min(MIN_SCALE, top), math.min(top, s))
+end
 
 -- f: the book (what scales); holder: the frame the grip is drawn on.
 function W:AddScaleGrip(f, holder)
   local g = CreateFrame("Button", nil, holder or f)
   g:SetSize(16, 16)
-  g:SetPoint("BOTTOMRIGHT", -CORNER + 6, 7)
+  -- in the very corner, over the corner piece and the page
+  g:SetPoint("BOTTOMRIGHT", -2, 2)
+  g:SetFrameLevel((holder or f):GetFrameLevel() + 20)
   g:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
   g:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
   g:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
-  local pct = g:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  pct:SetPoint("RIGHT", g, "LEFT", -4, 0)
+  -- the scale, shown while the grip is hovered or dragged (it sits over the page)
+  local pct = g:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  pct:SetPoint("BOTTOMRIGHT", g, "TOPLEFT", 0, 2)
+  pct:SetShadowColor(0, 0, 0, 1)
+  pct:SetShadowOffset(1, -1)
+  pct:Hide()
   self.scaleText = pct
+  local dragging, hovered = false, false
+  local function showPct() pct:SetShown(dragging or hovered) end
   local L, T -- the book's top-left, in UIParent units, while dragging
   local function follow()
     local es = UIParent:GetEffectiveScale()
@@ -273,10 +530,14 @@ function W:AddScaleGrip(f, holder)
     local s = f:GetScale()
     L, T = f:GetLeft() * s, f:GetTop() * s
     g:SetScript("OnUpdate", follow)
+    dragging = true
+    showPct()
   end)
   g:SetScript("OnMouseUp", function()
     if not g:GetScript("OnUpdate") then return end
     g:SetScript("OnUpdate", nil)
+    dragging = false
+    showPct()
     local s = f:GetScale()
     if ns.db then
       ns.db.scale = math.floor(s * 100 + 0.5) / 100
@@ -285,12 +546,18 @@ function W:AddScaleGrip(f, holder)
     if ns.Options and ns.Options.built and ns.Options.Refresh then ns.Options:Refresh() end
   end)
   g:SetScript("OnEnter", function(b)
+    hovered = true
+    showPct()
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
     GameTooltip:SetText(ns.T("Drag to scale the book"))
     GameTooltip:AddLine(ns.T("It keeps its shape; Options > Reset size and position restores it."), 0.64, 0.60, 0.52, true)
     GameTooltip:Show()
   end)
-  g:SetScript("OnLeave", ns.HideTooltip)
+  g:SetScript("OnLeave", function()
+    hovered = false
+    showPct()
+    ns.HideTooltip()
+  end)
   self.grip = g
 end
 
@@ -347,6 +614,7 @@ function W:Create()
   spine:SetPoint("TOP", f, "TOPLEFT", SIDE + PAGE_W, -TOP)
   spine:SetPoint("BOTTOM", f, "BOTTOMLEFT", SIDE + PAGE_W, BOTTOM)
   spine:SetColorTexture(0.24, 0.13, 0.05, 0.9)
+  spine:SetShown(not W.spellbookArt) -- the spellbook's pages have their own
 
   -- Things over the pages and ribbons: corner guards, title, close, grip.
   local top = CreateFrame("Frame", nil, f)
@@ -354,36 +622,41 @@ function W:Create()
   top:SetFrameLevel(f:GetFrameLevel() + 30)
   drawCorners(top)
 
-  local slot = ns.CrestSlot(top, 40)
-  slot:SetPoint("TOPLEFT", 40, -8)
-  slot:EnableMouse(true)
-  slot:SetScript("OnEnter", function(b)
-    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-    GameTooltip:SetText("Archivum")
-    GameTooltip:AddLine(SUBTITLE, 0.64, 0.60, 0.52)
-    GameTooltip:Show()
-  end)
-  slot:SetScript("OnLeave", ns.HideTooltip)
+  -- The title band above the book: the title and Search everything.
   local title = top:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  pcall(title.SetFont, title, ns.MORPHEUS, 20, "")
-  title:SetPoint("LEFT", slot, "RIGHT", 10, 1)
+  pcall(title.SetFont, title, ns.MORPHEUS, 26, "")
+  -- at the band's left, past the corner piece
+  title:SetPoint("LEFT", top, "TOPLEFT", CORNER + 12, -BAND_MID)
   title:SetText(TITLE)
   title:SetTextColor(0.92, 0.76, 0.40)
   title:SetShadowColor(0, 0, 0, 1)
   title:SetShadowOffset(1, -1)
   local close = ns.TryTemplate("Button", nil, top, "UIPanelCloseButton")
     or ns.FlatButton(top, "X", 26, 24, function() f:Hide() end)
-  close:SetPoint("TOPRIGHT", -CORNER + 10, -12)
+  close:SetPoint("TOPRIGHT", top, "TOPRIGHT", -4, -4)
   close:SetScript("OnClick", function() f:Hide() end)
   f.CloseButton = close
   -- 0.16: Search everything in the title band.
-  if ns.TopSearch then ns.TopSearch:Attach(top, WIDTH / 2 - 115, -18) end
+  if ns.TopSearch then ns.TopSearch:Attach(top, WIDTH / 2 - SEARCH_W / 2 - 4, -(BAND_MID - SEARCH_H / 2), SEARCH_W, SEARCH_H) end
 
-  -- Status along the bottom of the cover.
+  -- The title band's other lines: the status between the title and the
+  -- search box, the inspect hint between the search box and the close button.
+  local box = ns.TopSearch and ns.TopSearch.box
   self.statusText = top:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  self.statusText:SetPoint("BOTTOMLEFT", CORNER + 4, 10)
+  self.statusText:SetPoint("LEFT", title, "RIGHT", 16, 0)
+  self.statusText:SetJustifyH("LEFT")
+  self.statusText:SetWordWrap(false)
   self.hintText = top:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  self.hintText:SetPoint("BOTTOM", f, "BOTTOM", 0, 10)
+  self.hintText:SetJustifyH("CENTER")
+  self.hintText:SetWordWrap(false)
+  if box then
+    self.statusText:SetPoint("RIGHT", box, "LEFT", -12, 0)
+    self.hintText:SetPoint("LEFT", box, "RIGHT", 14, 0)
+  else
+    self.statusText:SetPoint("RIGHT", top, "TOPLEFT", WIDTH / 2 - SEARCH_W / 2 - 12, -BAND_MID)
+    self.hintText:SetPoint("LEFT", top, "TOPLEFT", WIDTH / 2 + SEARCH_W / 2 + 14, -BAND_MID)
+  end
+  self.hintText:SetPoint("RIGHT", close, "LEFT", -12, 0)
   self:RefreshHint()
   self:AddScaleGrip(f, top)
   self:ShowScale()
@@ -394,19 +667,13 @@ function W:Create()
   local ribbons = CreateFrame("Frame", nil, f)
   ribbons:SetAllPoints()
   ribbons:SetFrameLevel(f:GetFrameLevel() + 20)
-  local tabs, n = {}, 0
+  local tabs = {}
   for i, key in ipairs(self.order) do
     local tab = self.tabs[key]
     local text = ns.T(tab.label)
     local icon = tab.icon or TAB_ICON[key]
-    -- 0.17: ribbons are narrow: the name only (the icon goes in its tooltip)
     local btn = newRibbon(ribbons, key, text, icon)
-    if RIGHT_TABS[key] then
-      btn:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(SIDE + 22), -TOP + 4)
-    else
-      btn:SetPoint("TOPLEFT", f, "TOPLEFT", SIDE + 22 + n * RIBBON_STEP, -TOP + 4)
-      n = n + 1
-    end
+    btn.right = RIGHT_TABS[key] and true or false
     tabs[i] = btn
     tab.button = btn
     tab.index = i
@@ -420,6 +687,7 @@ function W:Create()
   end
   f.Tabs = tabs
   f.numTabs = #tabs
+  self:LayoutRibbons()
 end
 
 -- Scale, Escape-to-close (the Options tab); the position lock is checked on drag.
@@ -464,6 +732,40 @@ function W:SetStatus()
   self.statusText:SetText(problem and ("|cffff6060" .. problem .. "|r") or "")
 end
 
+-- Ribbons: the left ones in a row, Options on its own at the right end.
+-- Each shows its icon and name where they all
+-- fit; where they don't (a long language), only the open tab's name shows.
+function W:LayoutRibbons()
+  local f = self.frame
+  if not (f and f.Tabs) then return end
+  local x0, x1 = CORNER + 2, WIDTH - CORNER - 2
+  local left, right = {}, {}
+  for _, b in ipairs(f.Tabs) do
+    if b.right then right[#right + 1] = b else left[#left + 1] = b end
+  end
+  local need = 0
+  for _, b in ipairs(left) do need = need + b:FullWidth() + RIBBON_GAP end
+  local rightW = 0
+  for _, b in ipairs(right) do rightW = rightW + b:FullWidth() + RIBBON_GAP end
+  local roomy = need + rightW <= x1 - x0 + RIBBON_GAP
+  local x = x0
+  for _, b in ipairs(left) do
+    b:Fit(roomy or b.lit)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -TOP - RIBBON_DROP)
+    x = x + b.w + RIBBON_GAP
+  end
+  x = x1
+  for k = #right, 1, -1 do
+    local b = right[k]
+    b:Fit(roomy or b.lit)
+    b:ClearAllPoints()
+    b:SetPoint("TOPRIGHT", f, "TOPLEFT", x, -TOP - RIBBON_DROP)
+    x = x - b.w - RIBBON_GAP
+  end
+  self.ribbonsRoomy = roomy
+end
+
 function W:SelectTab(key)
   if not self.tabs[key] then key = self.order[1] end
   -- Tell the tab being left (the Options tab stops listening for a new key).
@@ -474,6 +776,7 @@ function W:SelectTab(key)
     tab.content:SetShown(on)
     tab.button:SetLit(on)
   end
+  if not self.ribbonsRoomy then self:LayoutRibbons() end
   local tab = self.tabs[key]
   if not tab.api then
     tab.api = tab.build(tab.content) or {}

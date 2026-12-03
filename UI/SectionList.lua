@@ -40,6 +40,20 @@ local function colorOf(c)
   return c[1] or 1, c[2] or 1, c[3] or 1
 end
 
+-- 0.17: on a book page the game's tooltip colours become ink (ns.Ink):
+-- white the page's ink, the rest darkened to read on parchment.
+local function inkOf(c)
+  local r, g, b = colorOf(c)
+  local k = ns.Ink({ r, g, b })
+  return k[1], k[2], k[3]
+end
+local function inkCodes(s)
+  return (s:gsub("|c(%x%x)(%x%x%x%x%x%x)", function(a, rgb)
+    local r, g, b = tonumber(rgb:sub(1, 2), 16) / 255, tonumber(rgb:sub(3, 4), 16) / 255, tonumber(rgb:sub(5, 6), 16) / 255
+    return "|c" .. a .. hex(inkOf({ r, g, b })):sub(5)
+  end))
+end
+
 -- ---------------------------------------------------------------------------
 -- Tooltip lines: { left, {r,g,b}, right, {r,g,b} } from the game's tooltip
 -- data, or a hidden tooltip read back where the client has no tooltip API.
@@ -273,7 +287,10 @@ end
 
 function ns.SectionList(parent, opts)
   opts = opts or {}
-  local L = ns.Inset(parent)
+  -- On a book page (opts.ink): the page's own sheet, written in ink.
+  local ink = opts.ink and true or false
+  local L = ink and ns.PageSheet(parent, true) or ns.Inset(parent)
+  L.ink = ink
   L.flat = {}
   L.rows = {}
   L.offset = 0
@@ -291,6 +308,13 @@ function ns.SectionList(parent, opts)
   L.path:SetJustifyH("LEFT")
   L.path:SetWordWrap(false)
   L.title:SetWordWrap(false)
+  if ink then
+    L.title:SetFont(ns.MORPHEUS, 18, "")
+    for _, fs in ipairs({ L.title, L.count, L.path }) do fs:SetShadowOffset(0, 0) end
+    local m = ns.INK.muted
+    L.count:SetTextColor(m[1], m[2], m[3])
+    L.path:SetTextColor(m[1], m[2], m[3])
+  end
 
   local body = CreateFrame("Frame", nil, L)
   body:SetPoint("TOPLEFT", 10, -44)
@@ -313,13 +337,13 @@ function ns.SectionList(parent, opts)
     r.bg:SetAllPoints()
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.06)
+    if ink then hl:SetColorTexture(0.36, 0.2, 0.05, 0.12) else hl:SetColorTexture(1, 1, 1, 0.06) end
     r.hl = hl
     r.rule = r:CreateTexture(nil, "BORDER")
     r.rule:SetPoint("BOTTOMLEFT", 0, 0)
     r.rule:SetPoint("BOTTOMRIGHT", 0, 0)
     r.rule:SetHeight(1)
-    r.rule:SetColorTexture(0.78, 0.6, 0.17, 0.45)
+    if ink then r.rule:SetColorTexture(0.36, 0.2, 0.05, 0.45) else r.rule:SetColorTexture(0.78, 0.6, 0.17, 0.45) end
 
     r.icon = r:CreateTexture(nil, "ARTWORK")
     r.icon:SetSize(ICON, ICON)
@@ -349,6 +373,14 @@ function ns.SectionList(parent, opts)
     r.headCount = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     r.headCount:SetPoint("RIGHT", -8, 0)
     r.head:SetPoint("RIGHT", r.headCount, "LEFT", -8, 0)
+    if ink then
+      local t, m = ns.INK.text, ns.INK.muted
+      for _, fs in ipairs({ r.name, r.right1, r.right2, r.line2, r.head, r.headCount }) do
+        fs:SetShadowOffset(0, 0)
+        fs:SetTextColor(t[1], t[2], t[3])
+      end
+      r.headCount:SetTextColor(m[1], m[2], m[3])
+    end
 
     r:SetScript("OnClick", function(btn)
       local e = btn.entry
@@ -384,6 +416,7 @@ function ns.SectionList(parent, opts)
       r.head:SetPoint("LEFT", 8 + e.depth * 14, 0)
       r.head:SetPoint("RIGHT", r.headCount, "LEFT", -8, 0)
       local c = e.depth == 0 and C.gold or C.subhead
+      if ink then c = e.depth == 0 and ns.INK.header or ns.INK.muted end
       r.head:SetTextColor(c[1], c[2], c[3])
       r.head:SetText(e.node.label or "")
       r.headCount:SetText(tostring(e.node.count or ""))
@@ -399,16 +432,19 @@ function ns.SectionList(parent, opts)
       portraits:Want(r, nil)
       r.icon:SetTexture(entryIcon(n))
     end
-    local cr, cg, cb = colorOf(t.color)
+    local cr, cg, cb = (ink and inkOf or colorOf)(t.color)
     r.name:SetTextColor(cr, cg, cb)
     r.name:SetText(t.name or "")
-    r.right1:SetText(t.right1 or "")
-    r.line2:SetText(t.line2 or "")
-    r.right2:SetText(t.right2 or "")
+    local tx = ink and inkCodes or tostring
+    r.right1:SetText(tx(t.right1 or ""))
+    r.line2:SetText(tx(t.line2 or ""))
+    r.right2:SetText(tx(t.right2 or ""))
     -- Items: a light wash of the rarity colour; the rest a faint one.
     if t.tint then
       local tr, tg, tb = colorOf(t.tint)
-      r.bg:SetColorTexture(tr, tg, tb, 0.13)
+      r.bg:SetColorTexture(tr, tg, tb, ink and 0.10 or 0.13)
+    elseif ink then
+      r.bg:SetColorTexture(0.36, 0.2, 0.05, 0.05)
     else
       r.bg:SetColorTexture(1, 1, 1, 0.04)
     end
@@ -486,6 +522,7 @@ function ns.SectionList(parent, opts)
     self.offset = 0
     self.node = node
     local c = node.color or C.gold
+    if ink then c = (c == C.gold) and ns.INK.header or ns.Ink(c) end
     self.title:SetTextColor(c[1], c[2], c[3])
     self.title:SetText(node.label or "")
     self.path:SetText(path or "")
@@ -496,6 +533,11 @@ function ns.SectionList(parent, opts)
       self.emptyFs:SetPoint("TOP", self.title, "BOTTOM", 0, -40)
       self.emptyFs:SetPoint("LEFT", 20, 0)
       self.emptyFs:SetPoint("RIGHT", -20, 0)
+      if ink then
+        local m = ns.INK.muted
+        self.emptyFs:SetTextColor(m[1], m[2], m[3])
+        self.emptyFs:SetShadowOffset(0, 0)
+      end
     end
     self.emptyFs:SetText(ns.T("Nothing in this group. A search or a filter may be hiding its entries."))
     self.emptyFs:SetShown(#out == 0)
@@ -540,6 +582,7 @@ local function pathTo(nodes, target, acc)
 end
 
 function ns.AttachSectionList(content, detail, tree, opts)
+  if opts.ink == nil then opts.ink = detail.ink end
   local L = ns.SectionList(content, opts)
   L:SetPoint("TOPLEFT", detail, "TOPLEFT", 0, 0)
   L:SetPoint("BOTTOMRIGHT", detail, "BOTTOMRIGHT", 0, 0)

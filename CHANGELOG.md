@@ -3,11 +3,15 @@
 ## 0.17.0 (in progress)
 
 **The book**
-- The window is an open book: a leather cover with a gold tooled line and brass corner guards, and two parchment pages split by the spine in the very middle, shaded where they curve into it. Every tab's list fills the left page and its entry the right one, both the same width
-- The tabs are silk ribbon bookmarks hanging over the top of the pages, each in its own colour; the open tab's ribbon hangs longer. Hover one for its name with its icon
-- The title band holds the crest, the title, Search everything and the close button; the status line and the inspect hint run along the bottom of the cover
-- One size: the book is laid out once, so cover, spine and pages never stretch. Drag the corner grip to scale it evenly (70% to 140%, shown beside the grip); its top-left corner stays put. Options > Reset size and position puts it back at 100%, centred
+- The window is an open book: a leather cover with a gold tooled line (softly blurred, its strength wavering along it: new Media/GoldLineH and GoldLineV) and brass corner guards, and two parchment pages split by the spine in the very middle, shaded where they curve into it. Every tab's list fills the left page and its entry the right one, both the same width
+- The tabs are silk ribbon bookmarks hanging over the top of the pages like page markers, each in its own colour; the open tab's ribbon hangs longer. Each shows its icon and name, as wide as they need. Where the names don't all fit (a long language), only the open tab's name shows and the rest show their icons
+- The book fills most of the window: above it a thin title band holds only the title, Search everything and the close button (the crest is gone), with the status line between the title and the search box and the inspect hint to the right of the search box. The cover shows as much below the pages as at their sides; the scale grip sits in the very bottom-right corner, its percentage shown while you hover or drag it
+- One size: the book is laid out once, so cover, spine and pages never stretch. Drag the corner grip to scale it evenly (50% to 140%, never bigger than the screen; shown beside the grip); its top-left corner stays put. Options > Reset size and position puts it back at 100%, centred
+- The cover's corners are rounded (5 px)
+- The cover's corners carry the bronze filigree of the game's Collections window (Appearances) scaled evenly to 40 px and flush with the window's corners, where the client has it; elsewhere our brass guards
+- The pages are the game's own spellbook page where the client has it, scaled evenly to the page's height (never squeezed), drawn whole at its own shape (10% narrower across than the art: the book is 1464 x 688 at 100%, the two pages meeting at the spine as in the spellbook), its decorated border kept and only the solid dark grey background round it removed (cropped above the ornaments, hidden by new masks Media/SpellbookPageMask and SpellbookPageMaskMirror round them); elsewhere our parchment tile
 - Lists, their search and filter lines and the Options tab write in ink on the page; dark popups (Filters, tooltips) keep their light text
+- A group's list on the right page (e.g. Items > Armor > Cosmetic) sits on the same faint sheet as the entry tabs, in ink, instead of the dark panel
 - New textures of ours: LeatherTile (seamless cover leather), Ribbon (white silk, tinted per tab) and CornerGuard
 
 ## 0.16.0

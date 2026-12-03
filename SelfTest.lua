@@ -861,6 +861,19 @@ local function dungeonChecks()
       add("FAIL", "Overview map", "could not build: " .. str(mm))
     end
   end
+  -- 0.17: the book's pages: the game's spellbook page, or our parchment.
+  if ns.Window and ns.Window.frame then
+    local pr = ns.AtlasInfo and ns.AtlasInfo("spellbook-Page-Right-C60")
+    local pl = ns.AtlasInfo and ns.AtlasInfo("spellbook-Page-Left-C60")
+    local function dims(i) return i and (str(i.width) .. "x" .. str(i.height)) or "none" end
+    add("INFO", "Book pages", (ns.Window.spellbookArt and "the game's spellbook page"
+      or "the parchment tile (the client has no spellbook-Page-Right-C60 atlas)")
+      .. "; right " .. dims(pr) .. ", left " .. dims(pl))
+    local fi = ns.AtlasInfo and ns.AtlasInfo("collections-background-corner")
+    add("INFO", "Book corners", ns.Window.filigree
+      and ("the Collections window's filigree, " .. str(fi and fi.width) .. "x" .. str(fi and fi.height))
+      or "our brass guards (no collections-background-corner atlas)")
+  end
   -- 0.16: the game's dungeon journal, read once per client build for the
   -- art and boss icons ForeverDB lacks.
   local okJ, jt = pcall(ns.Data.Journal, ns.Data)

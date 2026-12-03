@@ -7,7 +7,7 @@ local O = {}
 ns.Options = O
 
 local BINDING = "ARCHIVUM_TOGGLE"
-local MIN_SCALE, MAX_SCALE, STEP = 0.7, 1.4, 0.05
+local MIN_SCALE, MAX_SCALE, STEP = 0.5, 1.4, 0.05
 local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
                         LMETA = true, RMETA = true, UNKNOWN = true }
 
