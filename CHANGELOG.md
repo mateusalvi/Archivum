@@ -1,5 +1,11 @@
 # Archivum changelog
 
+## 0.16.2
+
+**Fixes**
+- Text size (Options) other than 100% made list text grow bigger every time a list was redrawn (scrolling, changing tabs), until rows were unreadable. Lists now keep the size you chose
+- Text size applies at once to every list, no /reload needed
+
 ## 0.16.1
 
 **The book**

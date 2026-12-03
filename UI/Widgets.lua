@@ -1190,6 +1190,12 @@ function ns.TextScale()
   return math.max(0.8, math.min(1.4, s))
 end
 
+-- 0.16.2: every list made so far (weak), so a new text size applies at once.
+local treeLists = setmetatable({}, { __mode = "k" })
+function ns.ApplyTextScale()
+  for list in pairs(treeLists) do list:ApplyTextScale() end
+end
+
 -- A red button that cycles through choices on click (right-click goes back).
 -- choices = { { key, label }, ... }; get() returns the current key;
 -- set(key) stores it and redraws whatever depends on it.
@@ -1638,6 +1644,7 @@ function ns.TreeList(parent, opts)
   local SCALE = ns.TextScale()
   local ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
   local self = CreateFrame("Frame", nil, parent)
+  treeLists[self] = true
   self.open = opts.open or {}
   -- 0.16.1: a list on a book page writes in ink unless told otherwise.
   if opts.ink == nil and parent and parent.ink then opts.ink = true end
@@ -1904,16 +1911,24 @@ function ns.TreeList(parent, opts)
     row.bar:SetShown(selected and not skinRows)
 
     -- Fonts: quest-log headers for top groups, Morpheus for parchment sections.
+    -- Always set from the base size: once SetFont has run on a font string
+    -- its own font overrides SetFontObject, so scaling what GetFont returns
+    -- grew the text again on every repaint.
     if band and ink then
-      row.text:SetFont(ns.MORPHEUS, 15, "")
+      row.text:SetFont(ns.MORPHEUS, 15 * SCALE, "")
       row.text:SetShadowOffset(0, 0)
-    elseif isGroup and depth == 0 then
+    else
       -- Category buttons take retail's small gold font; other headers the
       -- quest-log one.
-      row.text:SetFontObject((nav and not n.section) and GameFontNormalSmall or GameFontNormal)
-      row.text:SetShadowOffset(ink and 0 or 1, ink and 0 or -1)
-    else
-      row.text:SetFontObject(GameFontHighlightSmall)
+      local obj = (isGroup and depth == 0)
+        and ((nav and not n.section) and GameFontNormalSmall or GameFontNormal)
+        or GameFontHighlightSmall
+      local bf, bs, bfl = obj:GetFont()
+      if bf and bs then
+        row.text:SetFont(bf, bs * SCALE, bfl or "")
+      else
+        row.text:SetFontObject(obj)
+      end
       row.text:SetShadowOffset(ink and 0 or 1, ink and 0 or -1)
     end
     row.right:SetShadowOffset(ink and 0 or 1, ink and 0 or -1)
@@ -2000,10 +2015,6 @@ function ns.TreeList(parent, opts)
         col = C.text
       end
     end
-    if SCALE ~= 1 then
-      local f, s, fl = row.text:GetFont()
-      if f and s then row.text:SetFont(f, s * SCALE, fl) end
-    end
     row.text:SetTextColor(col[1], col[2], col[3])
     row.text:SetText(n.label or "")
     local rc = ink and ns.INK.muted or C.muted
@@ -2035,6 +2046,24 @@ function ns.TreeList(parent, opts)
       row.cbar:SetWidth(math.max(1, 48 * f))
       row.cbar:SetColorTexture(bc[1], bc[2], bc[3], 0.9)
     end
+  end
+
+  -- 0.16.2: Options > Text size, live: rows take the new height and fonts
+  -- (Paint sets the row text from its base size), then repaint.
+  function self:ApplyTextScale()
+    local s = ns.TextScale()
+    if s == SCALE then return end
+    SCALE = s
+    ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
+    local rf, rs, rfl = GameFontDisableSmall:GetFont()
+    for i, r in ipairs(self.rows) do
+      r:SetHeight(ROW_H)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+      r:SetPoint("TOPRIGHT", -20, -(i - 1) * ROW_H)
+      if rf and rs then r.right:SetFont(rf, rs * SCALE, rfl or "") end
+    end
+    self:Refresh()
   end
 
   function self:Refresh()

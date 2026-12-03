@@ -274,7 +274,7 @@ function O:Build(content)
   local plus = ns.Button(right, "+", 28, 22, function() O.SetScale((ns.db.scale or 1) + STEP) end)
   plus:SetPoint("LEFT", self.scaleText, "RIGHT", 8, 0)
 
-  -- Text size of the lists (rows grow with it); after /reload.
+  -- Text size of the lists (rows grow with it), applied at once.
   local tl = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   tl:SetPoint("TOPLEFT", sl, "BOTTOMLEFT", 0, -16)
   tl:SetText(ns.T("Text size"))
@@ -282,7 +282,7 @@ function O:Build(content)
     v = math.max(0.85, math.min(1.3, math.floor(v * 20 + 0.5) / 20))
     ns.db.textScale = v
     O.textText:SetText(string.format("%d%%", math.floor(v * 100 + 0.5)))
-    ns:Print("text size " .. math.floor(v * 100 + 0.5) .. "%. Type /reload for the lists to use it.")
+    ns.ApplyTextScale()
   end
   local tminus = ns.Button(right, "-", 28, 22, function() setText((ns.db.textScale or 1) - 0.05) end)
   tminus:SetPoint("LEFT", tl, "LEFT", 90, 0)

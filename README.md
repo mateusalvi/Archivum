@@ -153,9 +153,11 @@ The logo also shows in the minimap's addon menu and as a round button on the min
 edge. Click either to open or close the window. Drag the button to move it around the
 minimap; `/archivum minimap` hides it if you prefer the menu.
 
-## Status: 0.16.1
+## Status: 0.16.2
 
-0.16.1 turns the window into an open book: a leather cover with rounded corners, a gold tooled line and the bronze corner filigree of the game's Appearances window; the game's own spellbook pages, the list on the left and the entry on the right, written in ink; silk ribbon bookmarks with icons for the tabs; a thin title band with a wider Search everything box; and a corner grip that scales the whole book evenly. CHANGELOG.md has the details.
+0.16.2 fixes list text growing bigger on every redraw when Options > Text size isn't 100%, and applies a new text size at once, with no /reload.
+
+Earlier (0.16.1): 0.16.1 turns the window into an open book: a leather cover with rounded corners, a gold tooled line and the bronze corner filigree of the game's Appearances window; the game's own spellbook pages, the list on the left and the entry on the right, written in ink; silk ribbon bookmarks with icons for the tabs; a thin title band with a wider Search everything box; and a corner grip that scales the whole book evenly. CHANGELOG.md has the details.
 
 Earlier (0.16.0): 0.16.0 loads everything on the window's first open (nothing at login) and keeps what is slow to read in a new companion addon, `Archivum_Cache`, so later sessions skip it. The background preload option is gone. Items and recipes take their icons from the game client (recipes show the item they make), item sets fold open on their pieces, and Items gain sorts by armour, stats, DPS and sell price, either way round, with weapons no longer split by slot. The NPCs list and group pages show flat portraits (display ids learned from the models Archivum loads) that follow their NPC as you scroll, every right pane but Options sits on parchment, and folding a group folds what is inside it. It also fixes a game crash while scrolling the NPCs list. CHANGELOG.md has the details.
 
