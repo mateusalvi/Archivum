@@ -3,7 +3,7 @@ local C = ns.C
 
 -- 0.16: the width of every tab's list pane (the tree on the left), the same
 -- on all tabs so the page beside it never jumps when you switch.
--- 0.17 (the book): the list fills the left page and the entry the right
+-- 0.16.1 (the book): the list fills the left page and the entry the right
 -- one; SPINE_GAP is the room between them, across the spine (Window.lua
 -- lays the book out so both come out the same width).
 ns.LIST_W = 478
@@ -271,7 +271,7 @@ function ns.Parchment(parent)
   return f
 end
 
--- 0.17: a pane on one of the book's pages. The window draws the paper (both
+-- 0.16.1: a pane on one of the book's pages. The window draws the paper (both
 -- pages, the spine), so the pane itself is bare: it only says its children
 -- write in ink (TreeList picks that up from its parent).
 function ns.Page(parent)
@@ -281,7 +281,7 @@ function ns.Page(parent)
   return f
 end
 
--- 0.17: text first written for the old dark list panes, made readable on
+-- 0.16.1: text first written for the old dark list panes, made readable on
 -- the page: near-white text becomes ink, the game's gold a header ink, grey
 -- the muted ink. Coloured text (quality, red warnings) is left alone, and so
 -- are text on buttons with art (their own label), edit boxes, and lists
@@ -1639,7 +1639,7 @@ function ns.TreeList(parent, opts)
   local ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
   local self = CreateFrame("Frame", nil, parent)
   self.open = opts.open or {}
-  -- 0.17: a list on a book page writes in ink unless told otherwise.
+  -- 0.16.1: a list on a book page writes in ink unless told otherwise.
   if opts.ink == nil and parent and parent.ink then opts.ink = true end
   self.ink = opts.ink and true or false
   self.nodes = {}

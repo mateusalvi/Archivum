@@ -89,7 +89,7 @@ local function open(e)
   end
 end
 
--- y (0.17): the box's top below f's top edge (the book's title band);
+-- y (0.16.1): the box's top below f's top edge (the book's title band);
 -- w, h its size (default 230 x 20).
 function S:Attach(f, x, y, w, h)
   if self.box then return end

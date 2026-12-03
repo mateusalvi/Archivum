@@ -3,8 +3,8 @@ local ADDON, ns = ...
 local W = { tabs = {}, order = {} }
 ns.Window = W
 
--- 0.17: the window is an open book. A leather cover (gold tooling, brass
--- corner guards) holds two pages (the game's spellbook page where the
+-- 0.16.1: the window is an open book. A leather cover (gold tooling, bronze
+-- corner filigree) holds two pages (the game's spellbook page where the
 -- client has it, else our parchment) split by the spine in the very
 -- middle; the tabs are silk ribbon bookmarks hanging over the top of the
 -- pages. The list of every tab fills the left page and its entry the right
@@ -23,7 +23,7 @@ local SIDE, TOP, BOTTOM = 12, 38, 12   -- cover showing around the pages (the to
 local GOLD_INSET = 9                   -- the cover's tooled gold line, in from its edges
 local RIBBON_DROP = 6                  -- the ribbons' tops below the page's top
 local PAGE_H = HEIGHT - TOP - BOTTOM   -- 636
--- 0.17: 10% narrower than the art's own shape (the user's call: the art
+-- 0.16.1: 10% narrower than the art's own shape (the user's call: the art
 -- may be squeezed a little across; it stays whole).
 local SQUEEZE = 0.9
 local PAGE_W = math.floor(PAGE_H * 810 / 646 * SQUEEZE + 0.5) -- 718
@@ -780,7 +780,7 @@ function W:SelectTab(key)
   local tab = self.tabs[key]
   if not tab.api then
     tab.api = tab.build(tab.content) or {}
-    -- 0.17: what was written for the old dark list panes, in ink on the page.
+    -- 0.16.1: what was written for the old dark list panes, in ink on the page.
     ns.InkPage(tab.content)
   end
   if tab.api.onShow then tab.api.onShow() end

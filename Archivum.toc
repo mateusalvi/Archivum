@@ -2,7 +2,7 @@
 ## Title: Archivum
 ## Notes: Browse every item and quest like the Auction House, and inspect anything with Ctrl + Shift + right-click.
 ## Author: Comitê da Tocha
-## Version: 0.16.0
+## Version: 0.16.1
 ## IconTexture: Interface\AddOns\Archivum\Media\Icon
 ## SavedVariables: ArchivumDB
 ## OptionalDeps: ForeverDB, QuestieDB, AtlasLootClassic

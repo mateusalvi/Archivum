@@ -861,7 +861,7 @@ local function dungeonChecks()
       add("FAIL", "Overview map", "could not build: " .. str(mm))
     end
   end
-  -- 0.17: the book's pages: the game's spellbook page, or our parchment.
+  -- 0.16.1: the book's pages: the game's spellbook page, or our parchment.
   if ns.Window and ns.Window.frame then
     local pr = ns.AtlasInfo and ns.AtlasInfo("spellbook-Page-Right-C60")
     local pl = ns.AtlasInfo and ns.AtlasInfo("spellbook-Page-Left-C60")

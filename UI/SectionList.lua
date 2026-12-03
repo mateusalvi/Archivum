@@ -40,7 +40,7 @@ local function colorOf(c)
   return c[1] or 1, c[2] or 1, c[3] or 1
 end
 
--- 0.17: on a book page the game's tooltip colours become ink (ns.Ink):
+-- 0.16.1: on a book page the game's tooltip colours become ink (ns.Ink):
 -- white the page's ink, the rest darkened to read on parchment.
 local function inkOf(c)
   local r, g, b = colorOf(c)

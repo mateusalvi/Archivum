@@ -308,7 +308,7 @@ function O:Build(content)
   end)
   local resetPos = ns.Button(right, "Reset size and position", 172, 22, function()
     ns.db.pos = nil
-    ns.Window:ResetSize() -- 0.17: the book's size is its scale
+    ns.Window:ResetSize() -- 0.16.1: the book's size is its scale
     ns.Window:ResetPosition()
     O:Refresh()
   end)

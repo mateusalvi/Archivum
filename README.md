@@ -63,7 +63,7 @@ scroll to zoom. The close button hides it for that entry only. An NPC the client
 never seen may have no model, and then the panel stays closed. You can turn the panel
 off in Options.
 
-**Search everything.** The box in the window's title bar, beside the crest, searches zones,
+**Search everything.** The box in the middle of the title band above the book searches zones,
 dungeons, factions, item sets, items, quests, NPCs and objects at once. As you type, a list
 under it shows the ten best matches: places first, then names that start with your text,
 NPCs with their portrait. Click one, or pick it with the arrow keys and Enter, to open it on
@@ -113,8 +113,14 @@ yellow, green, grey). Drop chances sit on the right of each source with a bar fr
 (common) to red (very rare). Resting the pointer on any row shows a short card. Folding a
 group folds everything inside it too.
 
-**Window.** Drag the bottom-right corner to resize the window; Options has a text size for
-the lists and Reset size and position. Every entry pane (Items, Quests, NPCs, Professions
+**The book.** The window is an open book: a leather cover with the bronze corner filigree of
+the game's Appearances window, and the game's own spellbook pages (our parchment where the
+client lacks them). Each tab's list is on the left page and its entry on the right one; the
+tabs are silk ribbon bookmarks hanging over the top of the pages, each with its icon. Above
+the book a thin band holds the title, Search everything, the status line and the inspect
+hint. The book is laid out at one size and never stretches: drag the grip in its
+bottom-right corner to scale it evenly (50% to 140%). Options has a text size for the lists
+and Reset size and position. Every entry pane (Items, Quests, NPCs, Professions
 and the Inspector) has the same **Link in Chat** and **Waypoint** buttons.
 
 **Dungeon journal.** The Dungeons tab lists the 19 dungeons and 7 raids in level order.
@@ -147,9 +153,11 @@ The logo also shows in the minimap's addon menu and as a round button on the min
 edge. Click either to open or close the window. Drag the button to move it around the
 minimap; `/archivum minimap` hides it if you prefer the menu.
 
-## Status: 0.16.0
+## Status: 0.16.1
 
-0.16.0 loads everything on the window's first open (nothing at login) and keeps what is slow to read in a new companion addon, `Archivum_Cache`, so later sessions skip it. The background preload option is gone. Items and recipes take their icons from the game client (recipes show the item they make), item sets fold open on their pieces, and Items gain sorts by armour, stats, DPS and sell price, either way round, with weapons no longer split by slot. The NPCs list and group pages show flat portraits (display ids learned from the models Archivum loads) that follow their NPC as you scroll, every right pane but Options sits on parchment, and folding a group folds what is inside it. It also fixes a game crash while scrolling the NPCs list. CHANGELOG.md has the details.
+0.16.1 turns the window into an open book: a leather cover with rounded corners, a gold tooled line and the bronze corner filigree of the game's Appearances window; the game's own spellbook pages, the list on the left and the entry on the right, written in ink; silk ribbon bookmarks with icons for the tabs; a thin title band with a wider Search everything box; and a corner grip that scales the whole book evenly. CHANGELOG.md has the details.
+
+Earlier (0.16.0): 0.16.0 loads everything on the window's first open (nothing at login) and keeps what is slow to read in a new companion addon, `Archivum_Cache`, so later sessions skip it. The background preload option is gone. Items and recipes take their icons from the game client (recipes show the item they make), item sets fold open on their pieces, and Items gain sorts by armour, stats, DPS and sell price, either way round, with weapons no longer split by slot. The NPCs list and group pages show flat portraits (display ids learned from the models Archivum loads) that follow their NPC as you scroll, every right pane but Options sits on parchment, and folding a group folds what is inside it. It also fixes a game crash while scrolling the NPCs list. CHANGELOG.md has the details.
 
 Earlier (0.15.1): 0.15.1 adds the Item Sets tab (the game's own 174 sets, with their bonuses and where each piece comes from), a Needed for page on items (the quests that ask for it, and how many), item spells and "Same appearance" on item pages, and lists each racial mount once on the city pages. CHANGELOG.md has the details.
 
@@ -231,7 +239,11 @@ and the tooltip item lookup used by the inspect hook.
 - `UI/Preview.lua` is the 3D preview panel. Each tab tells it what it is showing (`ns.Preview:Set`).
 - `Hooks.lua` is the inspect-shortcut listener; `UI/Options.lua` the Options tab; `Bindings.xml` the window key.
 - `UI/MinimapButton.lua` is the minimap button (hand-written, no LibDBIcon).
+- `UI/Window.lua` draws the book (cover, pages, ribbon tabs, title band, scale grip).
 - `Media/Logo.tga` and `Media/Icon.tga` are the Comitê da Tocha logo as WoW textures;
-  `Media/Crest.tga` is the transparent logo for the window's item-slot crest.
+  `Media/Crest.tga` is the transparent logo (no longer on the window).
+- `Media/LeatherTile.tga`, `Ribbon.tga`, `CornerGuard.tga`, `GoldLineH.tga` / `GoldLineV.tga`
+  and `ParchmentTile.tga` are the book's own textures; `SpellbookPageMask.tga` and
+  `SpellbookPageMaskMirror.tga` hide the grey background round the game's spellbook page art.
 - `Media/Parchment.tga` (aged paper with light-brown grain) and `Media/MetalGrain.tga`
   (tiled brushed-metal grain) are the 0.4.0 textures.
