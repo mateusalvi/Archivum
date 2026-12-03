@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="ARCHIVUM_TOGGLE" header="ARCHIVUM" category="ADDONS">
+    Archivum_Toggle()
+  </Binding>
+</Bindings>

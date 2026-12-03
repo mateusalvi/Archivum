@@ -1,0 +1,42 @@
+## Interface: 16001
+## Title: Archivum
+## Notes: Browse every item and quest like the Auction House, and inspect anything with Ctrl + Shift + right-click.
+## Author: Comitê da Tocha
+## Version: 0.16.0
+## IconTexture: Interface\AddOns\Archivum\Media\Icon
+## SavedVariables: ArchivumDB
+## OptionalDeps: ForeverDB, QuestieDB, AtlasLootClassic
+## AddonCompartmentFunc: Archivum_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Archivum_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Archivum_OnCompartmentLeave
+
+Core.lua
+Cache.lua
+Locale.lua
+Demo.lua
+Data.lua
+Questie.lua
+Progress.lua
+Links.lua
+SelfTest.lua
+ApiProbe.lua
+UI\Widgets.lua
+UI\SectionList.lua
+UI\EntryHeader.lua
+UI\Window.lua
+UI\ItemFilters.lua
+UI\Items.lua
+UI\Quests.lua
+UI\Npcs.lua
+UI\Browse.lua
+UI\Professions.lua
+UI\Classes.lua
+UI\Trainers.lua
+UI\Dungeons.lua
+UI\Inspector.lua
+UI\TopSearch.lua
+UI\Preview.lua
+UI\MapPins.lua
+UI\Options.lua
+UI\MinimapButton.lua
+Hooks.lua

@@ -1,0 +1,14 @@
+# Ours only, not published
+CURSEFORGE.md
+REDDIT_POST.md
+.luacheckrc
+ForeverCodex-handoff/
+
+# Old stretched parchment, kept locally for reference
+Media/Parchment.tga
+
+# Release builds and OS clutter
+*.zip
+Thumbs.db
+desktop.ini
+.DS_Store
