@@ -68,7 +68,7 @@ local function Browse(spec)
   end
 
   function B:Build(content)
-    local left = ns.Inset(content)
+    local left = ns.Page(content)
     left:SetPoint("TOPLEFT", 0, 0)
     left:SetPoint("BOTTOMLEFT", 0, 0)
     left:SetWidth(ns.LIST_W)
@@ -110,8 +110,8 @@ local function Browse(spec)
     self.tree:SetPoint("BOTTOMRIGHT", -8, 8)
 
     -- 0.16: parchment, as on the Quests and Dungeons tabs.
-    local d = ns.Parchment(content)
-    d:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+    local d = ns.Page(content)
+    d:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
     d:SetPoint("BOTTOMRIGHT", 0, 0)
     self.detail = d
 

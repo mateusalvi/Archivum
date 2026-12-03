@@ -227,7 +227,7 @@ end
 
 function Items:Build(content)
   local me = self
-  local left = ns.Inset(content)
+  local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(ns.LIST_W)
@@ -312,8 +312,8 @@ function Items:Build(content)
 
   -- Detail pane: parchment on every tab built here (0.16: items, classes
   -- and trainers too, not only Professions).
-  local d = ns.Parchment(content)
-  d:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+  local d = ns.Page(content)
+  d:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
   d:SetPoint("BOTTOMRIGHT", 0, 0)
   self.detail = d
 

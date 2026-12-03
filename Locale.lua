@@ -122,6 +122,9 @@ local T = {
   ["requires"] = "exige", ["reputation rewards"] = "recompensas de reputação", ["quartermasters"] = "intendentes",
   ["Reading vendor items for reputation rewards: %d of %d"] = "Lendo itens de vendedores atrás de recompensas: %d de %d",
   ["item level"] = "nível de item", ["sells for"] = "vende por", ["can't be sold"] = "não pode ser vendido",
+  ["Drag to scale the book"] = "Arraste para redimensionar o livro",
+  ["It keeps its shape; Options > Reset size and position restores it."] =
+    "Ele mantém a proporção; Opções > Redefinir tamanho e posição o restaura.",
   ["Map"] = "Mapa", ["Recipe spell"] = "Feitiço de receita", ["Levels"] = "Níveis",
   ["Back"] = "Voltar", ["Forward"] = "Avançar",
   ["Steps through the entries you opened, on any tab, each on its own tab again."] =

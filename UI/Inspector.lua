@@ -1601,7 +1601,7 @@ function Insp:Go(delta)
 end
 
 function Insp:Build(content)
-  local left = ns.Inset(content)
+  local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(ns.LIST_W)
@@ -1660,8 +1660,8 @@ function Insp:Build(content)
   self.how = how
 
   -- 0.16: parchment, as on the other tabs (dark ink, MORPHEUS name).
-  local right = ns.Parchment(content)
-  right:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+  local right = ns.Page(content)
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
   right:SetPoint("BOTTOMRIGHT", 0, 0)
 
   local nav = CreateFrame("Frame", nil, right)

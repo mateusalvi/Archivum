@@ -3,7 +3,11 @@ local C = ns.C
 
 -- 0.16: the width of every tab's list pane (the tree on the left), the same
 -- on all tabs so the page beside it never jumps when you switch.
-ns.LIST_W = 380
+-- 0.17 (the book): the list fills the left page and the entry the right
+-- one; SPINE_GAP is the room between them, across the spine (Window.lua
+-- lays the book out so both come out the same width).
+ns.LIST_W = 478
+ns.SPINE_GAP = 36
 
 local BACKDROP = {
   bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -161,6 +165,7 @@ function ns.Panel(parent, bg, border, name)
   f:SetBackdropColor(b[1], b[2], b[3], 1)
   local e = border or C.border
   f:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+  f.noInk = true -- dark: its text stays light on a book page (ns.InkPage)
   return f
 end
 
@@ -178,6 +183,9 @@ ns.TEX = {
   parchment = MEDIA .. "ParchmentTile",
   grain = MEDIA .. "MetalGrain",
   crest = MEDIA .. "Crest",
+  leather = MEDIA .. "LeatherTile", -- 256 px seamless (0.17, the book's cover)
+  ribbon = MEDIA .. "Ribbon",       -- 128 x 256 white silk, tinted per tab
+  corner = MEDIA .. "CornerGuard",  -- 64 px brass guard, top-left (flipped)
 }
 ns.MORPHEUS = "Fonts\\MORPHEUS.TTF"
 
@@ -206,6 +214,7 @@ function ns.Inset(parent)
   local f = ns.TryTemplate("Frame", nil, parent, "InsetFrameTemplate")
   if not f then f = ns.Panel(parent, C.bg, C.line) end
   ns.AddGrain(f, 0.35)
+  f.noInk = true
   return f
 end
 
@@ -260,6 +269,52 @@ function ns.Parchment(parent)
   return f
 end
 
+-- 0.17: a pane on one of the book's pages. The window draws the paper (both
+-- pages, the spine), so the pane itself is bare: it only says its children
+-- write in ink (TreeList picks that up from its parent).
+function ns.Page(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  f.ink = true
+  f.page = true
+  return f
+end
+
+-- 0.17: text first written for the old dark list panes, made readable on
+-- the page: near-white text becomes ink, the game's gold a header ink, grey
+-- the muted ink. Coloured text (quality, red warnings) is left alone, and so
+-- are text on buttons with art (their own label), edit boxes, and lists
+-- that paint their own rows (a TreeList or a row list: they have .rows).
+local function isGold(r, g, b) return r > 0.9 and g > 0.6 and g < 0.9 and b < 0.35 end
+local function inkFont(fs)
+  if fs.keepColor then return end
+  local r, g, b = fs:GetTextColor()
+  local col
+  if isGold(r, g, b) then
+    col = ns.INK.header
+  elseif r > 0.6 and g > 0.6 and b > 0.6 then
+    col = ns.INK.text
+  elseif math.abs(r - g) < 0.08 and math.abs(g - b) < 0.08 and r >= 0.3 then
+    col = ns.INK.muted
+  end
+  if col then
+    fs:SetTextColor(col[1], col[2], col[3])
+    fs:SetShadowOffset(0, 0)
+  end
+end
+function ns.InkPage(frame)
+  if not frame or frame.rows or frame.noInk then return end
+  local kind = frame.GetObjectType and frame:GetObjectType()
+  if kind == "EditBox" or kind == "Slider" then return end
+  local own = frame.GetFontString and frame:GetFontString() -- a button's label
+  for _, r in ipairs({ frame:GetRegions() }) do
+    if r:GetObjectType() == "FontString" and r ~= own then inkFont(r) end
+  end
+  -- A button's art and its own label stay; a check box row's label (a font
+  -- string of its own on the row) is inked above.
+  if kind == "Button" or kind == "CheckButton" then return end
+  for _, c in ipairs({ frame:GetChildren() }) do ns.InkPage(c) end
+end
+
 -- Classic tooltip box (dark blue, silver rim).
 function ns.TooltipPanel(parent)
   local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
@@ -271,6 +326,7 @@ function ns.TooltipPanel(parent)
   })
   f:SetBackdropColor(0.04, 0.04, 0.11, 0.96)
   f:SetBackdropBorderColor(0.75, 0.75, 0.75, 1)
+  f.noInk = true
   return f
 end
 
@@ -289,6 +345,7 @@ function ns.DialogPanel(parent)
   solid:SetPoint("TOPLEFT", 6, -6)
   solid:SetPoint("BOTTOMRIGHT", -6, 6)
   solid:SetColorTexture(0.04, 0.04, 0.04, 1)
+  f.noInk = true
   return f
 end
 
@@ -316,6 +373,7 @@ function ns.PageSheet(parent, ink)
       sheet = ns.Panel(parent, { 0.05, 0.05, 0.05 }, C.border)
       sheet:SetBackdropColor(0.05, 0.05, 0.05, 0.6)
     end
+    sheet.noInk = true
   end
   return sheet
 end
@@ -1579,6 +1637,8 @@ function ns.TreeList(parent, opts)
   local ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
   local self = CreateFrame("Frame", nil, parent)
   self.open = opts.open or {}
+  -- 0.17: a list on a book page writes in ink unless told otherwise.
+  if opts.ink == nil and parent and parent.ink then opts.ink = true end
   self.ink = opts.ink and true or false
   self.nodes = {}
   self.flat = {}

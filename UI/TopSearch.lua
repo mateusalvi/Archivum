@@ -89,13 +89,14 @@ local function open(e)
   end
 end
 
-function S:Attach(f, x)
+-- y (0.17): the box's top below f's top edge (the book's title band).
+function S:Attach(f, x, y)
   if self.box then return end
   local top = f:GetFrameLevel()
   if f.NineSlice then top = math.max(top, f.NineSlice:GetFrameLevel()) end
 
   local box = ns.SearchBox(f, 20, "Search everything", function(text) S:Changed(text) end)
-  box:SetPoint("TOPLEFT", f, "TOPLEFT", x, -1)
+  box:SetPoint("TOPLEFT", f, "TOPLEFT", x, y or -1)
   box:SetWidth(230)
   box:SetFrameLevel(top + 10)
   self.box = box

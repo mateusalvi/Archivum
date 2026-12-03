@@ -1143,7 +1143,7 @@ end
 -- Build
 
 function D:Build(content)
-  local left = ns.Inset(content)
+  local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(ns.LIST_W)
@@ -1180,8 +1180,8 @@ function D:Build(content)
   self.listEmpty:SetPoint("TOP", self.list, "TOP", 0, -30)
 
   -- Right: the parchment page.
-  local p = ns.Parchment(content)
-  p:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+  local p = ns.Page(content)
+  p:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
   p:SetPoint("BOTTOMRIGHT", 0, 0)
   self.detail = p
 

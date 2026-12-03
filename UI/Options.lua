@@ -125,10 +125,10 @@ function O:Build(content)
   local me = self
 
   -- Left: the two rebinds.
-  local left = ns.Inset(content)
+  local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
-  left:SetWidth(470)
+  left:SetWidth(ns.LIST_W)
 
   local h1 = header(left, "Inspect shortcut", 18, -16)
   local d1 = note(left, "Hold these keys and click an item, a quest, a unit frame, a chat link, a bag slot, "
@@ -258,8 +258,8 @@ function O:Build(content)
   self.warn:SetJustifyH("LEFT")
 
   -- Right: general settings.
-  local right = ns.Inset(content)
-  right:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+  local right = ns.Page(content)
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
   right:SetPoint("BOTTOMRIGHT", 0, 0)
 
   local w = header(right, "Window", 18, -16)
@@ -308,7 +308,9 @@ function O:Build(content)
   end)
   local resetPos = ns.Button(right, "Reset size and position", 172, 22, function()
     ns.db.pos = nil
+    ns.Window:ResetSize() -- 0.17: the book's size is its scale
     ns.Window:ResetPosition()
+    O:Refresh()
   end)
   resetPos:SetPoint("TOPLEFT", self.esc, "BOTTOMLEFT", 2, -6)
 

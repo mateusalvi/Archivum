@@ -1,5 +1,15 @@
 # Archivum changelog
 
+## 0.17.0 (in progress)
+
+**The book**
+- The window is an open book: a leather cover with a gold tooled line and brass corner guards, and two parchment pages split by the spine in the very middle, shaded where they curve into it. Every tab's list fills the left page and its entry the right one, both the same width
+- The tabs are silk ribbon bookmarks hanging over the top of the pages, each in its own colour; the open tab's ribbon hangs longer. Hover one for its name with its icon
+- The title band holds the crest, the title, Search everything and the close button; the status line and the inspect hint run along the bottom of the cover
+- One size: the book is laid out once, so cover, spine and pages never stretch. Drag the corner grip to scale it evenly (70% to 140%, shown beside the grip); its top-left corner stays put. Options > Reset size and position puts it back at 100%, centred
+- Lists, their search and filter lines and the Options tab write in ink on the page; dark popups (Filters, tooltips) keep their light text
+- New textures of ours: LeatherTile (seamless cover leather), Ribbon (white silk, tinted per tab) and CornerGuard
+
 ## 0.16.0
 
 **Loading and the local cache**

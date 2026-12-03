@@ -185,7 +185,7 @@ function Quests:Reload()
 end
 
 function Quests:Build(content)
-  local left = ns.Inset(content)
+  local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(ns.LIST_W)
@@ -239,8 +239,8 @@ function Quests:Build(content)
   self.tree:SetPoint("BOTTOMRIGHT", -8, 8)
 
   -- The quest page is parchment, like the quest log.
-  local d = ns.Parchment(content)
-  d:SetPoint("TOPLEFT", left, "TOPRIGHT", 4, 0)
+  local d = ns.Page(content)
+  d:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
   d:SetPoint("BOTTOMRIGHT", 0, 0)
   self.detail = d
 
