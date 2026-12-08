@@ -286,19 +286,28 @@ end
 -- the muted ink. Coloured text (quality, red warnings) is left alone, and so
 -- are text on buttons with art (their own label), edit boxes, and lists
 -- that paint their own rows (a TreeList or a row list: they have .rows).
+-- 0.16.1 / 0.16.3: text first written for the old dark list panes, made
+-- readable on the page: near-white text becomes ink, the game's gold a header
+-- ink, grey the muted ink. Remembers each FontString's semantic role so
+-- re-running InkPage flips between dark ink (70%-100% brightness) and warm
+-- light text (40%-65% brightness).
 local function isGold(r, g, b) return r > 0.9 and g > 0.6 and g < 0.9 and b < 0.35 end
 local function inkFont(fs)
   if fs.keepColor then return end
-  local r, g, b = fs:GetTextColor()
-  local col
-  if isGold(r, g, b) then
-    col = ns.INK.header
-  elseif r > 0.6 and g > 0.6 and b > 0.6 then
-    col = ns.INK.text
-  elseif math.abs(r - g) < 0.08 and math.abs(g - b) < 0.08 and r >= 0.3 then
-    col = ns.INK.muted
+  local role = fs.inkRole
+  if not role then
+    local r, g, b = fs:GetTextColor()
+    if isGold(r, g, b) then
+      role = "header"
+    elseif r > 0.6 and g > 0.6 and b > 0.6 then
+      role = "text"
+    elseif math.abs(r - g) < 0.08 and math.abs(g - b) < 0.08 and r >= 0.3 then
+      role = "muted"
+    end
+    fs.inkRole = role or false
   end
-  if col then
+  if role then
+    local col = ns.INK[role]
     fs:SetTextColor(col[1], col[2], col[3])
     fs:SetShadowOffset(0, 0)
   end
@@ -351,6 +360,25 @@ function ns.DialogPanel(parent)
   return f
 end
 
+local pageSheets = setmetatable({}, { __mode = "k" })
+local function stylePageSheet(sheet)
+  local dark = ns.DarkPages and ns.DarkPages()
+  if dark then
+    sheet:SetBackdropColor(0.03, 0.02, 0.01, 0.30)
+    sheet:SetBackdropBorderColor(0.78, 0.60, 0.22, 0.42)
+  else
+    sheet:SetBackdropColor(0.32, 0.18, 0.04, 0.16)
+    sheet:SetBackdropBorderColor(0.36, 0.2, 0.05, 0.55)
+  end
+  if sheet.shade and CreateColor then
+    local sr, sg, sb, sa = 0.32, 0.18, 0.04, 0.18
+    if dark then sr, sg, sb, sa = 0, 0, 0, 0.26 end
+    local okG = pcall(sheet.shade.SetGradient, sheet.shade, "VERTICAL",
+      CreateColor(sr, sg, sb, 0), CreateColor(sr, sg, sb, sa))
+    sheet.shade:SetShown(okG and true or false)
+  end
+end
+
 -- The sheet a page sits on, under its page tabs (callers anchor it), in
 -- the pane's style: on parchment (ink) a darker leaf with an ink rim and a
 -- soft shade under the tabs; on dark panes the game's inset.
@@ -359,16 +387,14 @@ function ns.PageSheet(parent, ink)
   if ink then
     sheet = CreateFrame("Frame", nil, parent, "BackdropTemplate")
     sheet:SetBackdrop(BACKDROP)
-    sheet:SetBackdropColor(0.32, 0.18, 0.04, 0.16) -- 0.16: a little darker than the page around it
-    sheet:SetBackdropBorderColor(0.36, 0.2, 0.05, 0.55)
     local shade = sheet:CreateTexture(nil, "ARTWORK")
     shade:SetPoint("TOPLEFT", 1, -1)
     shade:SetPoint("TOPRIGHT", -1, -1)
     shade:SetHeight(14)
     shade:SetColorTexture(1, 1, 1, 1)
-    local okG = CreateColor and pcall(shade.SetGradient, shade, "VERTICAL",
-      CreateColor(0.32, 0.18, 0.04, 0), CreateColor(0.32, 0.18, 0.04, 0.18))
-    if not okG then shade:Hide() end
+    sheet.shade = shade
+    stylePageSheet(sheet)
+    pageSheets[sheet] = true
   else
     sheet = ns.TryTemplate("Frame", nil, parent, "InsetFrameTemplate")
     if not sheet then
@@ -407,23 +433,109 @@ function ns.CrestSlot(parent, size)
   return f
 end
 
--- Parchment palette: a colour meant for dark backgrounds, made readable on paper.
-ns.INK = {
-  text = { 0.17, 0.11, 0.04 },
-  header = { 0.36, 0.16, 0.02 },
-  link = { 0.50, 0.09, 0.03 },
-  muted = { 0.38, 0.26, 0.11 },
+-- Adaptive book-page palette (Option A):
+--   Light pages (70%-100% brightness): deep jewel-tone & espresso inks tuned
+--     by perceptual luminance so green, blue, purple and red pop on tan paper.
+--   Dark pages  (40%-65% brightness):  warm vellum cream, gold headers and
+--     Blizzard's vivid native item-quality colours on dark espresso vellum.
+local INK_LIGHT = {
+  text = { 0.09, 0.05, 0.02 },
+  header = { 0.30, 0.12, 0.01 },
+  link = { 0.46, 0.06, 0.02 },
+  muted = { 0.26, 0.17, 0.07 },
 }
-function ns.Ink(c)
-  if not c then return ns.INK.text end
-  if c[1] > 0.85 and c[2] > 0.85 and c[3] > 0.75 then return ns.INK.text end
-  return { c[1] * 0.5, c[2] * 0.5, c[3] * 0.5 }
+local INK_DARK = {
+  text = { 0.94, 0.89, 0.78 },
+  header = { 1.00, 0.82, 0.24 },
+  link = { 0.56, 0.82, 1.00 },
+  muted = { 0.72, 0.64, 0.50 },
+}
+ns.INK = {
+  text = { 0.09, 0.05, 0.02 },
+  header = { 0.30, 0.12, 0.01 },
+  link = { 0.46, 0.06, 0.02 },
+  muted = { 0.26, 0.17, 0.07 },
+}
+
+function ns.DarkPages()
+  if ns.db and ns.db.simpleUI then return true end
+  local W = ns.Window
+  local at = (W and W.DARK_PAGE_AT) or 0.65
+  local b = (W and W.PageBrightness and W:PageBrightness())
+    or (ns.db and tonumber(ns.db.pageBrightness)) or 0.60
+  return b <= at + 0.001
 end
 
+function ns.SyncInkPalette()
+  local src = ns.DarkPages() and INK_DARK or INK_LIGHT
+  for k, c in pairs(src) do
+    local dst = ns.INK[k]
+    dst[1], dst[2], dst[3] = c[1], c[2], c[3]
+  end
+end
+ns.SyncInkPalette()
+
+function ns.Ink(c)
+  if not c then return ns.INK.text end
+  local r, g, b = c[1] or c.r or 1, c[2] or c.g or 1, c[3] or c.b or 1
+  local nearWhite = r > 0.85 and g > 0.85 and b > 0.75
+  local neutral = math.abs(r - g) < 0.09 and math.abs(g - b) < 0.09
+  if ns.DarkPages() then
+    if nearWhite then return ns.INK.text end
+    if neutral then return ns.INK.muted end
+    -- Lift deep tooltip blues (#0070dd), purples (#a335ee) and dark reds so
+    -- they never sink into dark espresso pages.
+    if b > 0.70 and r < 0.30 and g < 0.55 then return { 0.36, 0.68, 1.00 } end
+    if b > 0.75 and r > 0.45 and g < 0.40 then return { 0.82, 0.54, 1.00 } end
+    if r > 0.75 and g < 0.28 and b < 0.28 then return { 1.00, 0.38, 0.34 } end
+    local lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if lum < 0.38 then
+      local lift = 0.38 - lum
+      return { math.min(1, r + lift), math.min(1, g + lift), math.min(1, b + lift) }
+    end
+    return { r, g, b }
+  end
+  -- Light pages (70%-100%): perceptual-luminance deep jewel-tone inks.
+  if nearWhite then return ns.INK.text end
+  if neutral then return ns.INK.muted end
+  if isGold(r, g, b) then return ns.INK.header end
+  if g > r * 1.3 and g > b * 1.3 then return { 0.02, 0.27, 0.05 } end          -- Uncommon / skill green
+  if b > r * 1.2 and b > g * 1.08 then return { 0.05, 0.18, 0.48 } end         -- Rare blue
+  if r > 0.40 and b > 0.60 and b > g * 1.2 then return { 0.31, 0.07, 0.48 } end -- Epic purple
+  if r > 0.85 and g >= 0.35 and g <= 0.68 and b < 0.25 then return { 0.50, 0.18, 0.01 } end -- Legendary / orange
+  if r > 0.70 and g < 0.35 and b < 0.35 then return { 0.50, 0.05, 0.04 } end   -- Red warning
+  local lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  local k = lum > 0.19 and (0.19 / lum) or 1
+  return { r * k, g * k, b * k }
+end
+
+-- Rewrites inline |cAARRGGBB colour codes inside a string through ns.Ink so
+-- status tags ("Known", "Your class can't use this", skill-up colours) match
+-- the current light-page or dark-page polarity.
+function ns.InkCodes(s)
+  if type(s) ~= "string" or not s:find("|c", 1, true) then return s or "" end
+  return (s:gsub("|c(%x%x)(%x%x%x%x%x%x)", function(a, rgb)
+    local r = tonumber(rgb:sub(1, 2), 16) / 255
+    local g = tonumber(rgb:sub(3, 4), 16) / 255
+    local b = tonumber(rgb:sub(5, 6), 16) / 255
+    local k = ns.Ink({ r, g, b })
+    return string.format("|c%s%02x%02x%02x", a,
+      math.floor(k[1] * 255 + 0.5), math.floor(k[2] * 255 + 0.5), math.floor(k[3] * 255 + 0.5))
+  end))
+end
+
+local themeListeners = {}
+function ns.OnPageTheme(fn)
+  themeListeners[#themeListeners + 1] = fn
+end
+
+local inkDetails = setmetatable({}, { __mode = "k" })
+
 -- Detail-pane header text (d.name, d.kind, d.req, d.empty) on parchment:
--- quest-title font for the name, dark ink, no shadows. No-op on dark panes.
+-- quest-title font for the name, adaptive ink, no shadows. No-op on dark panes.
 function ns.InkDetail(d)
   if not d.ink then return end
+  inkDetails[d] = true
   if d.name then
     d.name:SetFont(ns.MORPHEUS, 20, "")
     d.name:SetShadowOffset(0, 0)
@@ -711,6 +823,129 @@ function ns.FlatCheckbox(parent, text, checked, onChange)
     paint()
   end
   return cb
+end
+
+-- Horizontal value slider (Options): a recessed groove with a gold fill bar
+-- and the client's slider/scrollbar knob (or a brass thumb fallback).
+-- onChange(v) fires on user drag, click, or mouse wheel; s:Set(v) updates it
+-- quietly from outside.
+local SLIDER_THUMB = "Interface\\Buttons\\UI-SliderBar-Button-Horizontal"
+function ns.Slider(parent, w, minV, maxV, step, value, onChange)
+  local s = CreateFrame("Slider", nil, parent)
+  s:SetSize(w, 20)
+  s:SetOrientation("HORIZONTAL")
+  s:EnableMouse(true)
+  s:EnableMouseWheel(true)
+  local ink = parent and parent.ink and true or false
+
+  local rim = s:CreateTexture(nil, "BACKGROUND")
+  rim:SetHeight(8)
+  rim:SetPoint("LEFT", 4, 0)
+  rim:SetPoint("RIGHT", -4, 0)
+  local groove = s:CreateTexture(nil, "BORDER")
+  groove:SetPoint("TOPLEFT", rim, "TOPLEFT", 1, -1)
+  groove:SetPoint("BOTTOMRIGHT", rim, "BOTTOMRIGHT", -1, 1)
+  local function paintTrack()
+    if ink and not ns.DarkPages() then
+      rim:SetColorTexture(0.36, 0.20, 0.05, 0.60)
+      groove:SetColorTexture(0.12, 0.07, 0.02, 0.38)
+    elseif ink then
+      rim:SetColorTexture(0.78, 0.60, 0.22, 0.55)
+      groove:SetColorTexture(0.05, 0.03, 0.01, 0.65)
+    else
+      rim:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
+      groove:SetColorTexture(C.input[1], C.input[2], C.input[3], 0.9)
+    end
+  end
+  paintTrack()
+  if ink and ns.OnPageTheme then ns.OnPageTheme(paintTrack) end
+
+  local thumb = s:CreateTexture(nil, "OVERLAY")
+  if ns.AtlasInfo("Minimal_SliderBar_Thumb") then
+    thumb:SetAtlas("Minimal_SliderBar_Thumb", true)
+  elseif ns.HasFile(SLIDER_THUMB) then
+    thumb:SetTexture(SLIDER_THUMB)
+    thumb:SetSize(28, 28)
+  elseif ns.HasFile("Interface\\Buttons\\UI-ScrollBar-Knob") then
+    thumb:SetTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
+    thumb:SetTexCoord(0.25, 0.75, 0.125, 0.875)
+    thumb:SetSize(14, 20)
+  else
+    thumb:SetSize(10, 16)
+    thumb:SetColorTexture(0.86, 0.68, 0.24, 1)
+  end
+  s:SetThumbTexture(thumb)
+
+  local fill = s:CreateTexture(nil, "ARTWORK")
+  fill:SetTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  fill:SetVertexColor(0.78, 0.58, 0.16, 0.90)
+  fill:SetPoint("TOPLEFT", groove, "TOPLEFT")
+  fill:SetPoint("BOTTOMLEFT", groove, "BOTTOMLEFT")
+  fill:SetPoint("RIGHT", thumb, "CENTER", 0, 0)
+
+  local function snap(v)
+    v = math.max(minV, math.min(maxV, tonumber(v) or minV))
+    if step and step > 0 then
+      v = minV + math.floor((v - minV) / step + 0.5) * step
+      v = math.max(minV, math.min(maxV, tonumber(string.format("%.4f", v)) or v))
+    end
+    return v
+  end
+
+  local function syncFill(v)
+    fill:SetShown(v > minV + 0.0001)
+  end
+
+  s:SetMinMaxValues(minV, maxV)
+  s:SetValueStep(step or 0.05)
+  if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+
+  local init = snap(value)
+  local last = init
+  local quiet = false
+  s:SetValue(init)
+  syncFill(init)
+
+  function s:Set(v)
+    local sv = snap(v)
+    last = sv
+    quiet = true
+    self:SetValue(sv)
+    syncFill(sv)
+    quiet = false
+  end
+
+  function s:SetActive(on)
+    on = on and true or false
+    self.locked = not on
+    self:EnableMouse(true)
+    self:EnableMouseWheel(on)
+    self:SetAlpha(on and 1 or 0.45)
+  end
+
+  s:SetScript("OnValueChanged", function(self, v)
+    if self.locked then
+      quiet = true
+      self:SetValue(last)
+      syncFill(last)
+      quiet = false
+      return
+    end
+    local sv = snap(v)
+    syncFill(sv)
+    if quiet or sv == last then return end
+    last = sv
+    if onChange then onChange(sv) end
+  end)
+
+  s:SetScript("OnMouseWheel", function(self, delta)
+    if self.locked then return end
+    local st = step or 0.05
+    local nv = snap((self:GetValue() or minV) + (delta > 0 and st or -st))
+    self:SetValue(nv)
+  end)
+
+  return s
 end
 
 -- The game's single-line input box (InputBoxTemplate, or its art), sized
@@ -1134,6 +1369,11 @@ function ns.PortraitPool(size, static)
 
   -- visible: how many rows the list shows; the pool keeps up to three
   -- screens' worth of portraits.
+  function pool:SetSize(sz)
+    size = sz
+    for _, p in ipairs(self.all) do p:SetSize(sz, sz) end
+  end
+
   function pool:Begin(visible)
     self.pass = self.pass + 1
     self.cap = math.max(12, (visible or 10) * 3)
@@ -1184,16 +1424,73 @@ function ns.PortraitPool(size, static)
 end
 
 
--- Text size from Options (Options > Display), 0.85 .. 1.3.
+-- List text size from Options (an integer point size, e.g. 8 .. 16 around the
+-- client's base list font size; migrates legacy fractional textScale).
+function ns.BaseTextSize()
+  local s = GameFontHighlightSmall and GameFontHighlightSmall.GetFont and select(2, GameFontHighlightSmall:GetFont())
+  s = tonumber(s) and math.floor(s + 0.5) or 10
+  return (s >= 6 and s <= 24) and s or 10
+end
+
+function ns.TextSizeBounds()
+  local base = ns.BaseTextSize()
+  return base, math.max(8, base - 2), base + 6
+end
+
+function ns.TextSize()
+  local base, lo, hi = ns.TextSizeBounds()
+  local sz = ns.db and tonumber(ns.db.textSize)
+  if sz then
+    sz = math.floor(sz + 0.5)
+  else
+    local legacy = ns.db and tonumber(ns.db.textScale)
+    sz = legacy and math.floor(base * legacy + 0.5) or math.min(hi, base + 2)
+  end
+  return math.max(lo, math.min(hi, sz))
+end
+
 function ns.TextScale()
-  local s = ns.db and tonumber(ns.db.textScale) or 1
-  return math.max(0.8, math.min(1.4, s))
+  return ns.TextSize() / ns.BaseTextSize()
+end
+
+function ns.ScaleFont(fs, baseObj, scale)
+  if not (fs and baseObj and baseObj.GetFont) then return end
+  local bf, bs, bfl = baseObj:GetFont()
+  if bf and bs then
+    fs:SetFont(bf, math.floor(bs * (scale or ns.TextScale()) + 0.5), bfl or "")
+  end
 end
 
 -- 0.16.2: every list made so far (weak), so a new text size applies at once.
 local treeLists = setmetatable({}, { __mode = "k" })
+local textListeners = {}
+function ns.OnTextScale(fn)
+  textListeners[#textListeners + 1] = fn
+end
 function ns.ApplyTextScale()
   for list in pairs(treeLists) do list:ApplyTextScale() end
+  local sz, sc = ns.TextSize(), ns.TextScale()
+  for _, fn in ipairs(textListeners) do pcall(fn, sz, sc) end
+end
+
+-- 0.16.3: live repaint when Page brightness crosses the light/dark threshold.
+local lastDarkPages = ns.DarkPages()
+function ns.ApplyPageTheme(force)
+  local dark = ns.DarkPages()
+  if not force and dark == lastDarkPages then return end
+  lastDarkPages = dark
+  ns.SyncInkPalette()
+  for sheet in pairs(pageSheets) do stylePageSheet(sheet) end
+  for d in pairs(inkDetails) do ns.InkDetail(d) end
+  if ns.Window and ns.Window.tabs then
+    for _, tab in pairs(ns.Window.tabs) do
+      if tab.api and tab.content then ns.InkPage(tab.content) end
+    end
+  end
+  for list in pairs(treeLists) do
+    if list.ApplyPageTheme then list:ApplyPageTheme() end
+  end
+  for _, fn in ipairs(themeListeners) do pcall(fn, dark) end
 end
 
 -- A red button that cycles through choices on click (right-click goes back).
@@ -1643,6 +1940,9 @@ function ns.TreeList(parent, opts)
   opts = opts or {}
   local SCALE = ns.TextScale()
   local ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
+  local ICON_SZ = math.max(14, math.floor(18 * SCALE + 0.5))
+  local TOGGLE_SZ = math.max(12, math.floor(14 * SCALE + 0.5))
+  local STAR_SZ = math.max(14, math.floor(16 * SCALE + 0.5))
   local self = CreateFrame("Frame", nil, parent)
   treeLists[self] = true
   self.open = opts.open or {}
@@ -1691,6 +1991,28 @@ function ns.TreeList(parent, opts)
   -- Entries get the Auction House results-row glow (not on parchment).
   local skinRows = (not opts.ink) and ns.AtlasInfo(ROW_SEL) and ns.AtlasInfo(ROW_HL) and true or false
 
+  local function styleRowTheme(r)
+    if skinRows then return end
+    local dark = ns.DarkPages()
+    if opts.ink and not dark then
+      -- Light parchment: darken the selected row with a warm sepia wash so
+      -- green and coloured ink gains contrast instead of washing out in yellow.
+      r.sel:SetColorTexture(1, 1, 1, 1)
+      local okG = CreateColor and pcall(r.sel.SetGradient, r.sel, "HORIZONTAL",
+        CreateColor(0.32, 0.16, 0.02, 0.22), CreateColor(0.32, 0.16, 0.02, 0.03))
+      if not okG then r.sel:SetColorTexture(0.32, 0.16, 0.02, 0.16) end
+      r.bar:SetColorTexture(0.48, 0.22, 0.02, 1)
+      if r.hl then r.hl:SetColorTexture(0.32, 0.16, 0.02, 0.10) end
+    else
+      r.sel:SetColorTexture(1, 1, 1, 1)
+      local okG = CreateColor and pcall(r.sel.SetGradient, r.sel, "HORIZONTAL",
+        CreateColor(1, 0.82, 0, 0.24), CreateColor(1, 0.82, 0, 0.03))
+      if not okG then r.sel:SetColorTexture(C.select[1], C.select[2], C.select[3], 1) end
+      r.bar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+      if r.hl then r.hl:SetColorTexture(1, 1, 1, 0.06) end
+    end
+  end
+
   local function makeRow(i)
     local r = CreateFrame("Button", nil, self)
     r:SetHeight(ROW_H)
@@ -1706,26 +2028,21 @@ function ns.TreeList(parent, opts)
     r.rule:SetPoint("BOTTOMLEFT", 0, 1)
     r.rule:SetPoint("BOTTOMRIGHT", 0, 1)
     r.rule:SetHeight(1)
-    -- Selection: a gold wash fading to the right, like the quest log highlight.
+    -- Selection wash + left bar (styled per light/dark page mode).
     r.sel = r:CreateTexture(nil, "BORDER")
     r.sel:SetAllPoints()
-    r.sel:SetColorTexture(1, 1, 1, 1)
-    local okG = CreateColor and pcall(r.sel.SetGradient, r.sel, "HORIZONTAL",
-      CreateColor(1, 0.82, 0, 0.24), CreateColor(1, 0.82, 0, 0.03))
-    if not okG then r.sel:SetColorTexture(C.select[1], C.select[2], C.select[3], 1) end
     r.bar = r:CreateTexture(nil, "ARTWORK")
     r.bar:SetWidth(3)
     r.bar:SetPoint("TOPLEFT")
     r.bar:SetPoint("BOTTOMLEFT")
-    r.bar:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
     r.toggle = r:CreateTexture(nil, "ARTWORK")
-    r.toggle:SetSize(14, 14)
+    r.toggle:SetSize(TOGGLE_SZ, TOGGLE_SZ)
     r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetSize(18, 18)
+    r.icon:SetSize(ICON_SZ, ICON_SZ)
     if opts.stars then
       -- Its own button, so a click on the star doesn't open the entry.
       local s = CreateFrame("Button", nil, r)
-      s:SetSize(16, 16)
+      s:SetSize(STAR_SZ, STAR_SZ)
       s.tex = s:CreateTexture(nil, "OVERLAY")
       s:SetScript("OnClick", function()
         local n = r.entry and r.entry.node
@@ -1746,7 +2063,7 @@ function ns.TreeList(parent, opts)
     r.right:SetJustifyH("RIGHT")
     if SCALE ~= 1 then
       local f, s, fl = r.right:GetFont()
-      if f and s then r.right:SetFont(f, s * SCALE, fl) end
+      if f and s then r.right:SetFont(f, math.floor(s * SCALE + 0.5), fl) end
     end
     -- Drop-chance bar under the percentage (n.chance, out of 10000).
     r.cbarBg = r:CreateTexture(nil, "BORDER", nil, 2)
@@ -1762,8 +2079,8 @@ function ns.TreeList(parent, opts)
     r.text:SetWordWrap(false)
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.05)
     r.hl = hl
+    styleRowTheme(r)
     -- Native skin: category buttons for groups, the results-row glow for
     -- entries (Auction House art), when the client has it.
     r.nav = ns.Slice3(r, "BACKGROUND", 2)
@@ -1897,7 +2214,10 @@ function ns.TreeList(parent, opts)
     local band = isGroup and depth == 0 and n.section and not nav
     row.bg:SetColorTexture(0, 0, 0, 0)
     if band then
-      if ink then
+      if ink and ns.DarkPages() then
+        row.band:SetColorTexture(0, 0, 0, 0.24)
+        row.rule:SetColorTexture(0.85, 0.68, 0.24, 0.45)
+      elseif ink then
         row.band:SetColorTexture(0.36, 0.2, 0.05, 0.14)
         row.rule:SetColorTexture(0.36, 0.2, 0.05, 0.45)
       else
@@ -1915,7 +2235,11 @@ function ns.TreeList(parent, opts)
     -- its own font overrides SetFontObject, so scaling what GetFont returns
     -- grew the text again on every repaint.
     if band and ink then
-      row.text:SetFont(ns.MORPHEUS, 15 * SCALE, "")
+      local okM, setM = pcall(row.text.SetFont, row.text, ns.MORPHEUS, math.floor(15 * SCALE + 0.5), "")
+      if not (okM and setM ~= false) then
+        local bf, bs, bfl = GameFontNormal:GetFont()
+        if bf and bs then row.text:SetFont(bf, math.floor(bs * SCALE + 0.5), bfl or "") end
+      end
       row.text:SetShadowOffset(0, 0)
     else
       -- Category buttons take retail's small gold font; other headers the
@@ -1925,7 +2249,7 @@ function ns.TreeList(parent, opts)
         or GameFontHighlightSmall
       local bf, bs, bfl = obj:GetFont()
       if bf and bs then
-        row.text:SetFont(bf, bs * SCALE, bfl or "")
+        row.text:SetFont(bf, math.floor(bs * SCALE + 0.5), bfl or "")
       else
         row.text:SetFontObject(obj)
       end
@@ -1968,10 +2292,10 @@ function ns.TreeList(parent, opts)
       or (n.link and n.link.kind == "npc" and n.link.id)) or nil
     if pid and not (ns.db and ns.db.portraits == false) then
       -- (The portrait follows its NPC from row to row: PortraitPool.)
-      self.portraits = self.portraits or ns.PortraitPool(18, opts.staticPortraits)
+      self.portraits = self.portraits or ns.PortraitPool(ICON_SZ, opts.staticPortraits)
       self.portraits:Want(row, pid, left)
       row.icon:Hide()
-      left = left + 22
+      left = left + ICON_SZ + 4
     else
       if self.portraits then self.portraits:Want(row, nil) end
       if n.icon then
@@ -1979,7 +2303,7 @@ function ns.TreeList(parent, opts)
         row.icon:SetPoint("LEFT", left, 0)
         row.icon:SetTexture(n.icon)
         row.icon:Show()
-        left = left + 22
+        left = left + ICON_SZ + 4
       else
         row.icon:Hide()
       end
@@ -1993,12 +2317,16 @@ function ns.TreeList(parent, opts)
     if ink then
       if col == C.link then
         col = ns.INK.link
+      elseif col == C.gold then
+        col = ns.INK.header
       elseif col then
         col = ns.Ink(col)
       elseif n.header or (isGroup and depth == 0) then
         col = ns.INK.header
       elseif n.muted then
         col = ns.INK.muted
+      elseif isGroup and ns.DarkPages() then
+        col = C.subhead
       else
         col = ns.INK.text
       end
@@ -2015,15 +2343,16 @@ function ns.TreeList(parent, opts)
         col = C.text
       end
     end
+    local tx = ink and ns.InkCodes or tostring
     row.text:SetTextColor(col[1], col[2], col[3])
-    row.text:SetText(n.label or "")
+    row.text:SetText(tx(n.label or ""))
     local rc = ink and ns.INK.muted or C.muted
     row.right:SetTextColor(rc[1], rc[2], rc[3])
     if isGroup then
       -- A group that is an entry (an item set) keeps its own line.
-      row.right:SetText(n.right or tostring(n.count or ""))
+      row.right:SetText(tx(n.right or tostring(n.count or "")))
     else
-      row.right:SetText(n.right or "")
+      row.right:SetText(tx(n.right or ""))
     end
     -- 0.13: your reputation as a bar (Factions list).
     local rep = (not isGroup) and n.rep
@@ -2039,6 +2368,8 @@ function ns.TreeList(parent, opts)
       row.rep:Hide()
     end
     local hasBar = (not isGroup) and type(n.chance) == "number" and n.chance > 0
+    row.right:ClearAllPoints()
+    row.right:SetPoint("RIGHT", -8, hasBar and 2 or 0)
     row.cbarBg:SetShown(hasBar)
     row.cbar:SetShown(hasBar)
     if hasBar then
@@ -2048,6 +2379,14 @@ function ns.TreeList(parent, opts)
     end
   end
 
+  function self:ApplyPageTheme()
+    for _, r in ipairs(self.rows) do styleRowTheme(r) end
+    if opts.ink and self.emptyFs then
+      self.emptyFs:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+    end
+    self:Refresh()
+  end
+
   -- 0.16.2: Options > Text size, live: rows take the new height and fonts
   -- (Paint sets the row text from its base size), then repaint.
   function self:ApplyTextScale()
@@ -2055,13 +2394,24 @@ function ns.TreeList(parent, opts)
     if s == SCALE then return end
     SCALE = s
     ROW_H = math.floor((opts.rowH or 24) * SCALE + 0.5)
+    ICON_SZ = math.max(14, math.floor(18 * SCALE + 0.5))
+    TOGGLE_SZ = math.max(12, math.floor(14 * SCALE + 0.5))
+    STAR_SZ = math.max(14, math.floor(16 * SCALE + 0.5))
+    if self.portraits and self.portraits.SetSize then self.portraits:SetSize(ICON_SZ) end
     local rf, rs, rfl = GameFontDisableSmall:GetFont()
     for i, r in ipairs(self.rows) do
       r:SetHeight(ROW_H)
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
       r:SetPoint("TOPRIGHT", -20, -(i - 1) * ROW_H)
-      if rf and rs then r.right:SetFont(rf, rs * SCALE, rfl or "") end
+      r.icon:SetSize(ICON_SZ, ICON_SZ)
+      r.toggle:SetSize(TOGGLE_SZ, TOGGLE_SZ)
+      if r.star then r.star:SetSize(STAR_SZ, STAR_SZ) end
+      if rf and rs then r.right:SetFont(rf, math.floor(rs * SCALE + 0.5), rfl or "") end
+    end
+    if self.emptyFs then
+      local ef, es, efl = GameFontDisable:GetFont()
+      if ef and es then self.emptyFs:SetFont(ef, math.floor(es * SCALE + 0.5), efl or "") end
     end
     self:Refresh()
   end
@@ -2113,6 +2463,8 @@ function ns.TreeList(parent, opts)
         self.emptyFs = self:CreateFontString(nil, "OVERLAY", "GameFontDisable")
         self.emptyFs:SetJustifyH("CENTER")
         self.emptyFs:SetSpacing(3)
+        local ef, es, efl = GameFontDisable:GetFont()
+        if ef and es then self.emptyFs:SetFont(ef, math.floor(es * SCALE + 0.5), efl or "") end
         if opts.ink then
           self.emptyFs:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
           self.emptyFs:SetShadowOffset(0, 0)

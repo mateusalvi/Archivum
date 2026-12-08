@@ -22,6 +22,7 @@ function F:Get()
   for _, q in ipairs(QUALITIES) do
     if s.quality[q] == nil then s.quality[q] = true end
   end
+  if s.bind == nil then s.bind = "all" end
   return s
 end
 
@@ -32,6 +33,7 @@ function F:ActiveCount()
   if s.myLevel or s.minLevel > 0 or s.maxLevel < MAX_LEVEL then n = n + 1 end
   if s.uncollected then n = n + 1 end
   if s.usable then n = n + 1 end
+  if s.bind ~= "all" then n = n + 1 end
   for _, q in ipairs(QUALITIES) do
     if not s.quality[q] then n = n + 1 break end
   end
@@ -175,6 +177,23 @@ end
 
 -- ---------------------------------------------------------------------------
 
+F.bind = {}
+local BIND_MAP = { [1] = "bop", [2] = "boe", [4] = "quest" }
+local BIND_CHOICES = { { "all", "All" }, { "boe", "BoE" }, { "bop", "BoP" }, { "quest", "Quest" } }
+
+function F:BindType(id)
+  local cached = self.bind[id]
+  if cached ~= nil then return cached ~= false and cached or nil end
+  if ns.ItemCached and not ns.ItemCached(id) then
+    if ns.RequestItem then ns.RequestItem(id) end
+    return nil
+  end
+  local _, _, _, _, _, _, _, _, _, _, _, _, _, bindType = GetItemInfo(id)
+  local k = bindType and BIND_MAP[bindType] or false
+  self.bind[id] = k
+  return k or nil
+end
+
 function F:Pass(it)
   local s = self:Get()
   if s.quality[it.quality or 1] == false then return false end
@@ -188,6 +207,7 @@ function F:Pass(it)
   end
   if s.usable and not self:Usable(it) then return false end
   if s.uncollected and self.HasTransmogApi() and self:Appearance(it.id) ~= "missing" then return false end
+  if s.bind ~= "all" and self:BindType(it.id) ~= s.bind then return false end
   return true
 end
 
@@ -274,7 +294,7 @@ function F:CreateButton(parent, onChange)
   local btn = ns.Button(parent, "Filters", 96, 24)
   local popup = ns.DialogPanel(parent)
   self.popup, self.button = popup, btn
-  popup:SetSize(252, 368)
+  popup:SetSize(252, 418)
   -- 0.16: drops down from under its button, always in the same place.
   popup:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
   popup:SetFrameStrata("DIALOG")
@@ -383,6 +403,13 @@ function F:CreateButton(parent, onChange)
     chips[#chips + 1] = chip
   end
 
+  local bindHead = header(popup, "BIND", rarHead, -104)
+  local bindBtn = ns.CycleButton(popup, 140, 22, BIND_CHOICES,
+    function() return s.bind end,
+    function(k) s.bind = k; changed() end,
+    "Filter by bind type (BoE, BoP, Quest).")
+  bindBtn:SetPoint("TOPLEFT", bindHead, "BOTTOMLEFT", 0, -4)
+
   local reset = ns.Button(popup, "Reset", 80, 24, function()
     me:Reset()
     s = me:Get()
@@ -394,6 +421,7 @@ function F:CreateButton(parent, onChange)
     unc:SetChecked(false)
     use:SetChecked(false)
     for _, c in ipairs(chips) do c:Paint() end
+    bindBtn:Refresh()
     changed()
   end)
   reset:SetPoint("BOTTOMLEFT", 18, 16)

@@ -644,6 +644,12 @@ function M:MiniMap(parent, ink)
     head.text:SetShadowOffset(0, 0)
     head.hint:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
     head.hint:SetShadowOffset(0, 0)
+    if ns.OnPageTheme then
+      ns.OnPageTheme(function()
+        head.text:SetTextColor(ns.INK.header[1], ns.INK.header[2], ns.INK.header[3])
+        head.hint:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+      end)
+    end
   end
   head:SetScript("OnClick", function()
     if ns.db then ns.db.overviewMap = not miniOpen() end

@@ -18,29 +18,36 @@ ns.Window = W
 -- room, as wide as the art's own shape then makes it (810 x 646 once the
 -- rows above its border are cut), so the two meet at the spine as the
 -- spellbook's do.
-local HEIGHT = 688
+local HEIGHT = 748
 local SIDE, TOP, BOTTOM = 12, 38, 12   -- cover showing around the pages (the top holds the title band)
 local GOLD_INSET = 9                   -- the cover's tooled gold line, in from its edges
 local RIBBON_DROP = 6                  -- the ribbons' tops below the page's top
-local PAGE_H = HEIGHT - TOP - BOTTOM   -- 636
--- 0.16.1: 10% narrower than the art's own shape (the user's call: the art
--- may be squeezed a little across; it stays whole).
-local SQUEEZE = 0.9
-local PAGE_W = math.floor(PAGE_H * 810 / 646 * SQUEEZE + 0.5) -- 718
-local WIDTH = 2 * PAGE_W + 2 * SIDE    -- 1618
+local PAGE_H = HEIGHT - TOP - BOTTOM   -- 698
+-- Portrait pages matching the in-game Spellbook's ~0.88:1 page proportions
+-- while keeping the whole page art (outer rim to spine fold).
+local SQUEEZE = 0.70
+local PAGE_W = math.floor(PAGE_H * 810 / 646 * SQUEEZE + 0.5) -- 613
+local WIDTH = 2 * PAGE_W + 2 * SIDE    -- 1250
 -- Page margins, inside the art's border: its outer edge, at the spine.
-local OUTER, GUTTER = 44, 30
+local OUTER, GUTTER = 38, 26
 local RIBBON_ROOM = 54                 -- page top kept for the ribbons
 local FOOT = 40                        -- page bottom margin, above its border
 local TILE = 512                       -- ParchmentTile's own size
-local MIN_SCALE, MAX_SCALE = 0.5, 1.4  -- as Options > Scale
-local SEARCH_W, SEARCH_H = 420, 26     -- Search everything, centred in the title band
+local MIN_SCALE, MAX_SCALE = 0.5, 2.0  -- as Options > Scale
+local DEFAULT_BRIGHTNESS, MIN_BRIGHTNESS, MAX_BRIGHTNESS = 0.60, 0.40, 1.00
+local DEFAULT_OPACITY, MIN_OPACITY, MAX_OPACITY = 0.95, 0.20, 1.00
+local DARK_PAGE_AT = 0.65              -- <= 65% uses light text & native quality colours
+local SEARCH_W, SEARCH_H = 320, 26     -- Search everything, centred in the title band
+local SEARCH_X = math.floor(WIDTH / 2 - SEARCH_W / 2 + 0.5)
 -- Title and search sit midway between the gold line and the ribbons' tops,
 -- the same room above them as below.
 local BAND_MID = (GOLD_INSET + 0.5 + TOP + RIBBON_DROP) / 2
 W.WIDTH, W.HEIGHT, W.MIN_SCALE, W.MAX_SCALE = WIDTH, HEIGHT, MIN_SCALE, MAX_SCALE
+W.DEFAULT_BRIGHTNESS, W.MIN_BRIGHTNESS, W.MAX_BRIGHTNESS, W.DARK_PAGE_AT =
+  DEFAULT_BRIGHTNESS, MIN_BRIGHTNESS, MAX_BRIGHTNESS, DARK_PAGE_AT
+W.DEFAULT_OPACITY, W.MIN_OPACITY, W.MAX_OPACITY = DEFAULT_OPACITY, MIN_OPACITY, MAX_OPACITY
 -- Every tab's list fills the left page up to the spine's gutter; the entry
--- starts as far past the spine: the two come out the same width (644).
+-- starts as far past the spine: the two come out the same width (549).
 ns.LIST_W = PAGE_W - OUTER - GUTTER
 ns.SPINE_GAP = 2 * GUTTER
 
@@ -100,6 +107,14 @@ local function tex(parent, layer, sub)
   return parent:CreateTexture(nil, layer or "ARTWORK", nil, sub or 0)
 end
 
+local function bookTex(t)
+  if t then
+    W.bookArt = W.bookArt or {}
+    W.bookArt[#W.bookArt + 1] = t
+  end
+  return t
+end
+
 -- A soft shade of `color` fading from `alpha` at one side to nothing, on
 -- the anchors given (a gradient: it stretches with no loss).
 local function fade(parent, layer, sub, orient, from, to, color, points)
@@ -127,7 +142,7 @@ local function drawCover(f)
   local R = ROUND
   -- a piece of hide over (x0, y0)-(x1, y1), in the book's pixels from its top left
   local function hide(x0, y0, x1, y1)
-    local t = tex(f, "BACKGROUND", -8)
+    local t = bookTex(tex(f, "BACKGROUND", -8))
     t:SetPoint("TOPLEFT", x0, -y0)
     t:SetSize(x1 - x0, y1 - y0)
     t:SetTexture(ns.TEX.leather, "REPEAT", "REPEAT")
@@ -144,7 +159,7 @@ local function drawCover(f)
   end
   local function shade(x0, y0, x1, y1, orient, a, b)
     if not dark then return end
-    local t = tex(f, "BORDER", 7)
+    local t = bookTex(tex(f, "BORDER", 7))
     t:SetPoint("TOPLEFT", x0, -y0)
     t:SetSize(x1 - x0, y1 - y0)
     t:SetColorTexture(1, 1, 1, 1)
@@ -189,7 +204,7 @@ local function drawCover(f)
     { "H", G, off, 0.00 }, { "H", G, HEIGHT - off - GLINE, 0.41 },
     { "V", off, G, 0.17 }, { "V", WIDTH - off - GLINE, G, 0.73 },
   }) do
-    local t = tex(f, "BACKGROUND", 2)
+    local t = bookTex(tex(f, "BACKGROUND", 2))
     t:SetPoint("TOPLEFT", sd[2], -sd[3])
     if sd[1] == "H" then
       t:SetSize(lenH, GLINE)
@@ -298,7 +313,7 @@ end
 local SHADE = { 0.27, 0.15, 0.05 }
 local function drawPage(f, left)
   local x = left and SIDE or (SIDE + PAGE_W)
-  local p = tex(f, "BORDER", 0)
+  local p = bookTex(tex(f, "BORDER", 0))
   p:SetPoint("TOPLEFT", x, -TOP)
   p:SetSize(PAGE_W, PAGE_H)
   local book = spellbookPage(p, left)
@@ -314,10 +329,10 @@ local function drawPage(f, left)
     -- HORIZONTAL gradients run from the left (first colour) to the right
     local from, to = alpha, 0
     if side == "RIGHT" then from, to = 0, alpha end
-    fade(f, "BORDER", sub, "HORIZONTAL", from, to, SHADE, {
+    bookTex(fade(f, "BORDER", sub, "HORIZONTAL", from, to, SHADE, {
       { "TOP" .. side, p, "TOP" .. side, 0, 0 },
       { "BOTTOM" .. other, p, "BOTTOM" .. side, side == "LEFT" and w or -w, 0 },
-    })
+    }))
   end
   local spine = left and "RIGHT" or "LEFT"
   local outer = left and "LEFT" or "RIGHT"
@@ -331,15 +346,17 @@ local function drawPage(f, left)
   if book then return p end
   band(outer, 40, 0.20, 2)
   band(outer, 10, 0.25, 2)
-  fade(f, "BORDER", 2, "VERTICAL", 0, 0.16, SHADE, { { "TOPLEFT", p, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", p, "TOPRIGHT", 0, -26 } })
-  fade(f, "BORDER", 2, "VERTICAL", 0.16, 0, SHADE, { { "TOPLEFT", p, "BOTTOMLEFT", 0, 26 }, { "BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0 } })
+  bookTex(fade(f, "BORDER", 2, "VERTICAL", 0, 0.16, SHADE, { { "TOPLEFT", p, "TOPLEFT", 0, 0 }, { "BOTTOMRIGHT", p, "TOPRIGHT", 0, -26 } }))
+  bookTex(fade(f, "BORDER", 2, "VERTICAL", 0.16, 0, SHADE, { { "TOPLEFT", p, "BOTTOMLEFT", 0, 26 }, { "BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0 } }))
   -- the edges of the leaves under it, on the outer side
+  W.pageEdges = W.pageEdges or {}
   for k = 1, 3 do
-    local e = tex(f, "BORDER", 4)
+    local e = bookTex(tex(f, "BORDER", 4))
     e:SetWidth(1)
     e:SetPoint("TOP" .. outer, p, "TOP" .. outer, (left and 1 or -1) * 2 * k, -k)
     e:SetPoint("BOTTOM" .. outer, p, "BOTTOM" .. outer, (left and 1 or -1) * 2 * k, k)
     e:SetColorTexture(0.59, 0.45, 0.24, 0.35)
+    W.pageEdges[#W.pageEdges + 1] = e
   end
   return p
 end
@@ -358,7 +375,7 @@ local function drawCorners(holder)
   if info and not (info.width and info.width > 0 and info.height and info.height > 0) then info = nil end
   W.filigree = info and true or false
   for _, c in ipairs({ "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT" }) do
-    local t = tex(holder, "OVERLAY", 5)
+    local t = bookTex(tex(holder, "OVERLAY", 5))
     -- flip across whichever axes this corner differs from the art's own
     local flipH = (c:find("LEFT") ~= nil) ~= (FILIGREE_AT:find("LEFT") ~= nil)
     local flipV = (c:find("TOP") ~= nil) ~= (FILIGREE_AT:find("TOP") ~= nil)
@@ -405,7 +422,15 @@ local function newRibbon(f, key, text, icon)
   b.tuck:SetPoint("TOPRIGHT")
   b.tuck:SetHeight(3)
   b.tuck:SetColorTexture(0, 0, 0, 0.35)
+  -- Simple UI tab background (game tooltip panel style, toggled in place of silk)
+  local simple = ns.TooltipPanel(b)
+  simple:SetAllPoints()
+  simple:SetFrameLevel(b:GetFrameLevel())
+  simple:EnableMouse(false)
+  simple:Hide()
+  b.simple = simple
   b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  if ns.ScaleFont and ns.TextScale then ns.ScaleFont(b.label, GameFontNormalSmall, ns.TextScale()) end
   b.label:SetPoint("LEFT", 4, 0)
   b.label:SetPoint("RIGHT", -4, 0)
   b.label:SetJustifyH("CENTER")
@@ -431,16 +456,33 @@ local function newRibbon(f, key, text, icon)
 
   local hover = false
   function b:Paint()
-    local len = self.lit and RIBBON_LEN_ON or RIBBON_LEN
+    local isSimple = W:SimpleUI()
+    local len = isSimple and 28 or (self.lit and RIBBON_LEN_ON or RIBBON_LEN)
     local sc = self.w / 128                -- the silk's drawn scale
-    local notch = 22 * sc                  -- the V cut at its end
+    local notch = isSimple and 0 or (22 * sc) -- the V cut at the ribbon's end
     self:SetHeight(len)
-    -- the lower `len` px of the silk at its drawn scale
-    self.silk:SetTexCoord(0, 1, math.max(0, 1 - len / sc / 256), 1)
-    local k = (self.lit and 1.12 or 0.86) * (hover and 1.12 or 1)
-    self.silk:SetVertexColor(math.min(1, tint[1] * k), math.min(1, tint[2] * k), math.min(1, tint[3] * k))
-    -- icon and name sit across the ribbon, above the notch
-    local y = -(len - notch) / 2 - 1
+    self.silk:SetShown(not isSimple)
+    self.tuck:SetShown(not isSimple)
+    self.simple:SetShown(isSimple)
+    if isSimple then
+      if self.lit then
+        self.simple:SetBackdropColor(0.14, 0.14, 0.24, 0.98)
+        self.simple:SetBackdropBorderColor(1.00, 0.82, 0.00, 1.00)
+      elseif hover then
+        self.simple:SetBackdropColor(0.09, 0.09, 0.18, 0.96)
+        self.simple:SetBackdropBorderColor(0.90, 0.90, 0.90, 1.00)
+      else
+        self.simple:SetBackdropColor(0.04, 0.04, 0.11, 0.92)
+        self.simple:SetBackdropBorderColor(0.55, 0.55, 0.55, 0.90)
+      end
+    else
+      -- the lower `len` px of the silk at its drawn scale
+      self.silk:SetTexCoord(0, 1, math.max(0, 1 - len / sc / 256), 1)
+      local k = (self.lit and 1.12 or 0.86) * (hover and 1.12 or 1)
+      self.silk:SetVertexColor(math.min(1, tint[1] * k), math.min(1, tint[2] * k), math.min(1, tint[3] * k))
+    end
+    -- icon and name sit across the tab, above any ribbon notch
+    local y = -(len - notch) / 2 - (isSimple and 0 or 1)
     self.icon:ClearAllPoints()
     self.label:ClearAllPoints()
     if self.full then
@@ -605,9 +647,24 @@ function W:Create()
     if ns.Options and ns.Options.built then ns.Options:StopCapture() end
   end)
 
+  self.bookArt = {}
+  -- Simple UI background: the game's own tooltip panel over the same book
+  -- dimensions, with a subtle divider between the two panes.
+  local simpleBg = ns.TooltipPanel(f)
+  simpleBg:SetAllPoints()
+  simpleBg:SetFrameLevel(f:GetFrameLevel())
+  simpleBg:EnableMouse(false)
+  local sdiv = simpleBg:CreateTexture(nil, "ARTWORK")
+  sdiv:SetWidth(1)
+  sdiv:SetPoint("TOP", simpleBg, "TOPLEFT", SIDE + PAGE_W, -TOP)
+  sdiv:SetPoint("BOTTOM", simpleBg, "BOTTOMLEFT", SIDE + PAGE_W, BOTTOM)
+  sdiv:SetColorTexture(0.55, 0.55, 0.65, 0.45)
+  simpleBg.div = sdiv
+  simpleBg:Hide()
+  self.simpleBg = simpleBg
+
   drawCover(f)
-  drawPage(f, true)
-  drawPage(f, false)
+  self.pages = { drawPage(f, true), drawPage(f, false) }
   -- the spine: the fold line where the pages meet
   local spine = tex(f, "BORDER", 6)
   spine:SetWidth(2)
@@ -615,6 +672,8 @@ function W:Create()
   spine:SetPoint("BOTTOM", f, "BOTTOMLEFT", SIDE + PAGE_W, BOTTOM)
   spine:SetColorTexture(0.24, 0.13, 0.05, 0.9)
   spine:SetShown(not W.spellbookArt) -- the spellbook's pages have their own
+  self.spine = spine
+  self:ApplyPageBrightness()
 
   -- Things over the pages and ribbons: corner guards, title, close, grip.
   local top = CreateFrame("Frame", nil, f)
@@ -622,11 +681,13 @@ function W:Create()
   top:SetFrameLevel(f:GetFrameLevel() + 30)
   drawCorners(top)
 
-  -- The title band above the book: the title and Search everything.
+  -- The title band above the book: title on the left, Search everything
+  -- centred, inspect hint on the right.
   local title = top:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   pcall(title.SetFont, title, ns.MORPHEUS, 26, "")
-  -- at the band's left, past the corner piece
-  title:SetPoint("LEFT", top, "TOPLEFT", CORNER + 12, -BAND_MID)
+  -- at the band's left, aligned with the left page margin (clear of the corner piece)
+  title:SetPoint("LEFT", top, "TOPLEFT", SIDE + OUTER, -BAND_MID)
+  title:SetJustifyH("LEFT")
   title:SetText(TITLE)
   title:SetTextColor(0.92, 0.76, 0.40)
   title:SetShadowColor(0, 0, 0, 1)
@@ -637,26 +698,26 @@ function W:Create()
   close:SetScript("OnClick", function() f:Hide() end)
   f.CloseButton = close
   -- 0.16: Search everything in the title band.
-  if ns.TopSearch then ns.TopSearch:Attach(top, WIDTH / 2 - SEARCH_W / 2 - 4, -(BAND_MID - SEARCH_H / 2), SEARCH_W, SEARCH_H) end
+  if ns.TopSearch then ns.TopSearch:Attach(top, SEARCH_X, -(BAND_MID - SEARCH_H / 2), SEARCH_W, SEARCH_H) end
 
   -- The title band's other lines: the status between the title and the
-  -- search box, the inspect hint between the search box and the close button.
+  -- search box, the inspect hint right-aligned between the search box and close.
   local box = ns.TopSearch and ns.TopSearch.box
   self.statusText = top:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   self.statusText:SetPoint("LEFT", title, "RIGHT", 16, 0)
   self.statusText:SetJustifyH("LEFT")
   self.statusText:SetWordWrap(false)
   self.hintText = top:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  self.hintText:SetJustifyH("CENTER")
+  self.hintText:SetJustifyH("RIGHT")
   self.hintText:SetWordWrap(false)
   if box then
     self.statusText:SetPoint("RIGHT", box, "LEFT", -12, 0)
-    self.hintText:SetPoint("LEFT", box, "RIGHT", 14, 0)
+    self.hintText:SetPoint("LEFT", box, "RIGHT", 12, 0)
   else
-    self.statusText:SetPoint("RIGHT", top, "TOPLEFT", WIDTH / 2 - SEARCH_W / 2 - 12, -BAND_MID)
-    self.hintText:SetPoint("LEFT", top, "TOPLEFT", WIDTH / 2 + SEARCH_W / 2 + 14, -BAND_MID)
+    self.statusText:SetPoint("RIGHT", top, "TOPLEFT", SEARCH_X - 12, -BAND_MID)
+    self.hintText:SetPoint("LEFT", top, "TOPLEFT", SEARCH_X + SEARCH_W + 12, -BAND_MID)
   end
-  self.hintText:SetPoint("RIGHT", close, "LEFT", -12, 0)
+  self.hintText:SetPoint("RIGHT", top, "TOPRIGHT", -42, -BAND_MID)
   self:RefreshHint()
   self:AddScaleGrip(f, top)
   self:ShowScale()
@@ -688,14 +749,80 @@ function W:Create()
   f.Tabs = tabs
   f.numTabs = #tabs
   self:LayoutRibbons()
+  if ns.OnTextScale then
+    ns.OnTextScale(function(_, sc)
+      for _, b in ipairs(f.Tabs or {}) do
+        if b.label and ns.ScaleFont then ns.ScaleFont(b.label, GameFontNormalSmall, sc) end
+      end
+      W:LayoutRibbons()
+    end)
+  end
+  self:ApplySimpleUI()
 end
 
--- Scale, Escape-to-close (the Options tab); the position lock is checked on drag.
+function W:SimpleUI()
+  return ns.db and ns.db.simpleUI == true or false
+end
+
+function W:SimpleBgOpacity()
+  local v = ns.db and tonumber(ns.db.simpleBgOpacity) or DEFAULT_OPACITY
+  return math.max(MIN_OPACITY, math.min(MAX_OPACITY, v))
+end
+
+function W:ApplySimpleOpacity()
+  if not self.simpleBg then return end
+  local a = self:SimpleBgOpacity()
+  self.simpleBg:SetBackdropColor(0.04, 0.04, 0.11, a)
+  if self.simpleBg.div then
+    self.simpleBg.div:SetColorTexture(0.55, 0.55, 0.65, 0.45 * a)
+  end
+end
+
+function W:ApplySimpleUI()
+  local simple = self:SimpleUI()
+  if self.simpleBg then
+    self:ApplySimpleOpacity()
+    self.simpleBg:SetShown(simple)
+  end
+  for _, t in ipairs(self.bookArt or {}) do
+    t:SetShown(not simple)
+  end
+  if self.spine then
+    self.spine:SetShown((not simple) and (not self.spellbookArt))
+  end
+  if self.frame and self.frame.Tabs then
+    for _, b in ipairs(self.frame.Tabs) do b:Paint() end
+  end
+  if ns.ApplyPageTheme then ns.ApplyPageTheme() end
+end
+
+function W:PageBrightness()
+  local v = ns.db and tonumber(ns.db.pageBrightness) or DEFAULT_BRIGHTNESS
+  return math.max(MIN_BRIGHTNESS, math.min(MAX_BRIGHTNESS, v))
+end
+
+function W:ApplyPageBrightness()
+  local b = self:PageBrightness()
+  for _, p in ipairs(self.pages or {}) do
+    p:SetVertexColor(b, b, b, 1)
+  end
+  for _, e in ipairs(self.pageEdges or {}) do
+    e:SetColorTexture(0.59 * b, 0.45 * b, 0.24 * b, 0.35)
+  end
+  if self.spine then
+    self.spine:SetColorTexture(0.24 * b, 0.13 * b, 0.05 * b, 0.9)
+  end
+  if ns.ApplyPageTheme then ns.ApplyPageTheme() end
+end
+
+-- Scale, page brightness, Escape-to-close (the Options tab); the position lock is checked on drag.
 function W:ApplySettings()
   local f = self.frame
   if not f or not ns.db then return end
   f:SetScale(clampScale(ns.db.scale or 1))
   self:ShowScale()
+  self:ApplyPageBrightness()
+  self:ApplySimpleUI()
   local at
   for i, name in ipairs(UISpecialFrames) do
     if name == "ArchivumFrame" then at = i end

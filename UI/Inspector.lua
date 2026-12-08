@@ -603,7 +603,9 @@ local function describe(kind, id, header)
       local rows = { "Continent: " .. z.continent }
       if lo then rows[#rows + 1] = "Quest levels: " .. lo .. "-" .. (hi or lo) end
       rows[#rows + 1] = "Quests: " .. #quests .. (#quests > 0 and ("  (you have done " .. done .. ")") or "")
+      local fish = ns.Data:ZoneFish(id)
       rows[#rows + 1] = "NPCs: " .. #c.npcs .. "   ·   Objects: " .. #c.objects
+        .. (#fish > 0 and ("   ·   Fishing: " .. #fish) or "")
       if not header then rows[#rows + 1] = "Map ID: " .. id end
       info.foot = ns.T("Map") .. " " .. id
       detailRows(nodes, "DETAILS", rows)
@@ -662,6 +664,21 @@ local function describe(kind, id, header)
       end
       if #gather > 0 then section(nodes, "GATHERING AND CHESTS", "object", byObj(gather), "zgather", nil, 150) end
       if #qobj > 0 then section(nodes, "QUEST OBJECTS", "object", byObj(qobj), "zqobj", nil, 150) end
+      if #fish > 0 then
+        local kids = {}
+        for _, f in ipairs(fish) do
+          local item = ns.Data:Item(f.id)
+          kids[#kids + 1] = {
+            key = "item:" .. f.id .. "@zfish", kind = "item", id = f.id, link = { kind = "item", id = f.id },
+            label = ns.Data:Name("item", f.id),
+            icon = item and item.icon or UNKNOWN_ICON,
+            color = item and ns.Quality[item.quality] or C.text,
+            right = f.chance > 0 and ns.Percent(f.chance) or nil,
+            chance = f.chance > 0 and f.chance or nil,
+          }
+        end
+        group(nodes, "FISHING", "zfish", kids, #kids)
+      end
     else
       nodes[#nodes + 1] = { key = "e:none", muted = true, label = "No data for this zone" }
     end
@@ -1337,7 +1354,7 @@ function Insp:LinkCurrent(open)
   if e then ns.Links.Insert(e.kind, e.id, open) end
 end
 
-local TIP_W = 290
+local TIP_W = 240
 
 -- Shows the item's tooltip text beside its icon (items only), or hides it.
 function Insp:ShowTooltipPanel(itemId)
@@ -1747,6 +1764,14 @@ function Insp:Build(content)
   self.pageBar:SetPoint("RIGHT", card, "RIGHT", -16, 0)
 
   card:Hide()
+
+  if ns.OnPageTheme then
+    ns.OnPageTheme(function()
+      if Insp.cardLine then Insp.cardLine:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3]) end
+      if Insp.empty then Insp.empty:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3]) end
+      if Insp.card and Insp.card:IsShown() then Insp:Render() end
+    end)
+  end
 
   return {
     onShow = function()

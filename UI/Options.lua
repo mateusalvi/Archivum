@@ -7,13 +7,26 @@ local O = {}
 ns.Options = O
 
 local BINDING = "ARCHIVUM_TOGGLE"
-local MIN_SCALE, MAX_SCALE, STEP = 0.5, 1.4, 0.05
+local MIN_SCALE, MAX_SCALE, STEP = 0.5, 2.0, 0.05
 local MODIFIER_KEYS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
                         LMETA = true, RMETA = true, UNKNOWN = true }
 
-local function header(parent, text, x, y)
-  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  fs:SetPoint("TOPLEFT", x, y)
+local scaledFonts = {}
+local function trackFont(fs, baseObj)
+  if fs and baseObj then
+    scaledFonts[#scaledFonts + 1] = { fs = fs, obj = baseObj }
+    if ns.ScaleFont then ns.ScaleFont(fs, baseObj) end
+  end
+  return fs
+end
+
+local function header(parent, text, xOrAnchor, y)
+  local fs = trackFont(parent:CreateFontString(nil, "OVERLAY", "GameFontNormal"), GameFontNormal)
+  if type(xOrAnchor) == "number" then
+    fs:SetPoint("TOPLEFT", xOrAnchor, y)
+  else
+    fs:SetPoint("TOPLEFT", xOrAnchor, "BOTTOMLEFT", 0, y)
+  end
   fs:SetText(ns.T(text))
   local rule = parent:CreateTexture(nil, "ARTWORK")
   rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -4)
@@ -23,8 +36,17 @@ local function header(parent, text, x, y)
   return fs
 end
 
+local function check(parent, label, anchor, y, onChange)
+  local cb = ns.Checkbox(parent, label, false, onChange)
+  trackFont(cb.label, GameFontHighlightSmall)
+  cb:SetWidth(360)
+  cb:SetHeight(22)
+  cb:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
+  return cb
+end
+
 local function note(parent, text, anchor, y, width)
-  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  local fs = trackFont(parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
   fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
   fs:SetWidth(width or 400)
   fs:SetJustifyH("LEFT")
@@ -92,9 +114,23 @@ function O:Refresh()
   local keys = {}
   if k1 then keys[#keys + 1] = keyText(k1) end
   if k2 then keys[#keys + 1] = keyText(k2) end
-  self.keyText:SetText(#keys > 0 and table.concat(keys, "  or  ") or "|cff9d9d9dNot set|r")
+  local notSet = ns.InkCodes and ns.InkCodes("|cff9d9d9d" .. ns.T("Not set") .. "|r") or ("|cff9d9d9d" .. ns.T("Not set") .. "|r")
+  self.keyText:SetText(#keys > 0 and table.concat(keys, "  " .. ns.T("or") .. "  ") or notSet)
   self.scaleText:SetText(string.format("%d%%", math.floor((db.scale or 1) * 100 + 0.5)))
-  self.textText:SetText(string.format("%d%%", math.floor((db.textScale or 1) * 100 + 0.5)))
+  self.textText:SetText(tostring(ns.TextSize()))
+  local bright = ns.Window:PageBrightness()
+  self.brightSlider:Set(bright)
+  self.brightText:SetText(string.format("%d%%", math.floor(bright * 100 + 0.5)))
+  local simple = ns.Window:SimpleUI()
+  self.brightSlider:SetActive(not simple)
+  self.brightLabel:SetAlpha(simple and 0.45 or 1)
+  self.brightText:SetAlpha(simple and 0.45 or 1)
+  local op = ns.Window:SimpleBgOpacity()
+  self.opacitySlider:Set(op)
+  self.opacityText:SetText(string.format("%d%%", math.floor(op * 100 + 0.5)))
+  self.opacitySlider:SetActive(simple)
+  self.opacityLabel:SetAlpha(simple and 1 or 0.45)
+  self.opacityText:SetAlpha(simple and 1 or 0.45)
   self.lock:SetChecked(db.locked)
   self.esc:SetChecked(db.escClose ~= false)
   self.minimap:SetChecked(not ns.MinimapButton:IsHidden())
@@ -104,9 +140,12 @@ function O:Refresh()
   self.preview:SetChecked(db.preview ~= false)
   self.localNames:SetChecked(db.localNames ~= false)
   self.portraits:SetChecked(db.portraits ~= false)
+  self.simpleUI:SetChecked(db.simpleUI == true)
   self.showAll:SetChecked(db.showAll == true)
   self.questie:SetChecked(db.useQuestie ~= false)
-  self.atlasLoot:SetChecked(db.atlasLoot ~= false)end
+  self.atlasLoot:SetChecked(db.atlasLoot ~= false)
+  self.combatPause:SetChecked(db.pauseInCombat ~= false)
+end
 
 function O:StopCapture()
   ns.capturingShortcut = false
@@ -124,47 +163,175 @@ end
 function O:Build(content)
   local me = self
 
-  -- Left: the two rebinds.
+  -- Left page: Appearance & Window (what players customize most often).
   local left = ns.Page(content)
   left:SetPoint("TOPLEFT", 0, 0)
   left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(ns.LIST_W)
 
-  local h1 = header(left, "Inspect shortcut", 18, -16)
-  local d1 = note(left, "Hold these keys and click an item, a quest, a unit frame, a chat link, a bag slot, "
-    .. "the world map, or an NPC or object in the world to open it on its tab (Items, Quests, NPCs, Zones, Factions; "
-    .. "objects in the Inspector). The keys must match exactly, so other addons' "
-    .. "Shift- or Ctrl-clicks are left alone.", h1, -12, 430)
-  self.shortcutText = left:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  self.shortcutText:SetPoint("TOPLEFT", d1, "BOTTOMLEFT", 0, -14)
-  local change = ns.Button(left, "Change shortcut", 150, 24, function()
+  local app = header(left, "Appearance", 18, -16)
+
+  local sl = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
+  sl:SetPoint("TOPLEFT", app, "BOTTOMLEFT", 2, -16)
+  sl:SetText(ns.T("Scale"))
+  local minus = ns.Button(left, "-", 28, 22, function() O.SetScale((ns.db.scale or 1) - STEP) end)
+  minus:SetPoint("LEFT", sl, "LEFT", 128, 0)
+  self.scaleText = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlight"), GameFontHighlight)
+  self.scaleText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
+  self.scaleText:SetWidth(46)
+  self.scaleText:SetJustifyH("CENTER")
+  local plus = ns.Button(left, "+", 28, 22, function() O.SetScale((ns.db.scale or 1) + STEP) end)
+  plus:SetPoint("LEFT", self.scaleText, "RIGHT", 8, 0)
+
+  -- Text size of the lists & Options (integer point size), applied at once.
+  local tl = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
+  tl:SetPoint("TOPLEFT", sl, "BOTTOMLEFT", 0, -16)
+  tl:SetText(ns.T("Text size"))
+  local tminus = ns.Button(left, "-", 28, 22, function() O.SetTextSize(ns.TextSize() - 1) end)
+  tminus:SetPoint("LEFT", tl, "LEFT", 128, 0)
+  self.textText = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlight"), GameFontHighlight)
+  self.textText:SetPoint("LEFT", tminus, "RIGHT", 8, 0)
+  self.textText:SetWidth(46)
+  self.textText:SetJustifyH("CENTER")
+  local tplus = ns.Button(left, "+", 28, 22, function() O.SetTextSize(ns.TextSize() + 1) end)
+  tplus:SetPoint("LEFT", self.textText, "RIGHT", 8, 0)
+
+  -- Book page brightness (60% default).
+  local bl = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
+  bl:SetPoint("TOPLEFT", tl, "BOTTOMLEFT", 0, -16)
+  bl:SetText(ns.T("Page brightness"))
+  self.brightLabel = bl
+  self.brightSlider = ns.Slider(left, 140, ns.Window.MIN_BRIGHTNESS, ns.Window.MAX_BRIGHTNESS, 0.05,
+    ns.Window:PageBrightness(), function(v) O.SetPageBrightness(v) end)
+  self.brightSlider:SetPoint("LEFT", bl, "LEFT", 128, 0)
+  self.brightSlider:HookScript("OnMouseUp", function(s, button)
+    if not s.locked and button == "RightButton" then O.SetPageBrightness(ns.Window.DEFAULT_BRIGHTNESS) end
+  end)
+  self.brightSlider:SetScript("OnEnter", function(s)
+    GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+    GameTooltip:SetText(ns.T("Page brightness"))
+    GameTooltip:AddLine(ns.T(s.locked
+      and "Locked while Simple UI is enabled."
+      or "Dims the book's pages (60% by default; 100% is full brightness). Right-click to reset."), 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  self.brightSlider:SetScript("OnLeave", ns.HideTooltip)
+  self.brightText = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlight"), GameFontHighlight)
+  self.brightText:SetPoint("LEFT", self.brightSlider, "RIGHT", 8, 0)
+  self.brightText:SetWidth(46)
+
+  self.simpleUI = check(left, "Enable Simple UI", bl, -14, function(on)
+    ns.db.simpleUI = on
+    ns.Window:ApplySimpleUI()
+    O:Refresh()
+  end)
+
+  -- Simple UI background opacity (locked unless Simple UI is enabled).
+  local ol = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
+  ol:SetPoint("TOPLEFT", self.simpleUI, "BOTTOMLEFT", 2, -10)
+  ol:SetText(ns.T("Background opacity"))
+  self.opacityLabel = ol
+  self.opacitySlider = ns.Slider(left, 140, ns.Window.MIN_OPACITY, ns.Window.MAX_OPACITY, 0.05,
+    ns.Window:SimpleBgOpacity(), function(v) O.SetSimpleOpacity(v) end)
+  self.opacitySlider:SetPoint("LEFT", ol, "LEFT", 128, 0)
+  self.opacitySlider:HookScript("OnMouseUp", function(s, button)
+    if not s.locked and button == "RightButton" then O.SetSimpleOpacity(ns.Window.DEFAULT_OPACITY) end
+  end)
+  self.opacitySlider:SetScript("OnEnter", function(s)
+    GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
+    GameTooltip:SetText(ns.T("Background opacity"))
+    GameTooltip:AddLine(ns.T(s.locked
+      and "Locked until Enable Simple UI is checked."
+      or "Adjusts the Simple UI background opacity (95% by default). Right-click to reset."), 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  self.opacitySlider:SetScript("OnLeave", ns.HideTooltip)
+  self.opacityText = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontHighlight"), GameFontHighlight)
+  self.opacityText:SetPoint("LEFT", self.opacitySlider, "RIGHT", 8, 0)
+  self.opacityText:SetWidth(46)
+
+  self.preview = check(left, "Show the 3D preview beside the window", ol, -14, function(on)
+    ns.db.preview = on
+    if ns.Preview then ns.Preview:OnTab(ns.Window.current) end
+  end)
+  self.portraits = check(left, "Show NPC portraits in lists and pages", self.preview, -2, function(on)
+    ns.db.portraits = on
+    ns:Print("NPC portraits " .. (on and "on" or "off") .. ". Lists redraw as you open them.")
+  end)
+
+  local win = header(left, "Window & Navigation", self.portraits, -18)
+  self.minimap = check(left, "Show the minimap button", win, -12, function(on)
+    ns.MinimapButton:SetHidden(not on)
+  end)
+  self.lock = check(left, "Lock window position", self.minimap, -2, function(on)
+    ns.db.locked = on
+  end)
+  self.esc = check(left, "Close with Escape", self.lock, -2, function(on)
+    ns.db.escClose = on
+    ns.Window:ApplySettings()
+  end)
+  local resetPos = ns.Button(left, "Reset size and position", 172, 22, function()
+    ns.db.pos = nil
+    ns.Window:ResetSize()
+    ns.Window:ResetPosition()
+    O:Refresh()
+  end)
+  resetPos:SetPoint("TOPLEFT", self.esc, "BOTTOMLEFT", 2, -8)
+  local resetFold = ns.Button(left, "Unfold everything", 150, 22, function()
+    O.ResetFolds()
+  end)
+  resetFold:SetPoint("LEFT", resetPos, "RIGHT", 8, 0)
+  resetFold:HookScript("OnEnter", function(b)
+    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+    GameTooltip:SetText(ns.T("Unfold everything"))
+    GameTooltip:AddLine(ns.T("Forgets which list groups and page sections you opened or folded."), 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  resetFold:HookScript("OnLeave", ns.HideTooltip)
+
+  local ver = trackFont(left:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"), GameFontDisableSmall)
+  ver:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 18, 12)
+  local v = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
+    or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version"))
+  ver:SetText("Archivum " .. tostring(v or "") .. "  ·  Comitê da Tocha")
+
+  -- Right page: Shortcuts, Gameplay & Integrations.
+  local right = ns.Page(content)
+  right:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
+  right:SetPoint("BOTTOMRIGHT", 0, 0)
+
+  local h1 = header(right, "Shortcuts", 18, -16)
+  local d1 = note(right, "Hold and click an item, quest, unit, map pin, or chat link to open it in Archivum.", h1, -10, 440)
+  self.shortcutText = trackFont(right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge"), GameFontHighlightLarge)
+  self.shortcutText:SetPoint("TOPLEFT", d1, "BOTTOMLEFT", 0, -10)
+  local change = ns.Button(right, "Change shortcut", 150, 24, function()
     me:StopCapture()
     ns.capturingShortcut = true
     me.mouseCap:Show()
     setKeyboardCapture(me.mouseCap, true)
   end)
-  change:SetPoint("TOPLEFT", self.shortcutText, "BOTTOMLEFT", 0, -12)
-  local def = ns.Button(left, "Default", 90, 24, function()
+  change:SetPoint("TOPLEFT", self.shortcutText, "BOTTOMLEFT", 0, -10)
+  local def = ns.Button(right, "Default", 90, 24, function()
     me:StopCapture()
     local s = ns.DEFAULT_INSPECT
     ns.SetInspect(s.ctrl, s.shift, s.alt, s.button)
     me:Refresh()
   end)
   def:SetPoint("LEFT", change, "RIGHT", 8, 0)
-  -- A grey "<shortcut>: open in Archivum" line on the game's tooltips.
-  self.tipHint = ns.Checkbox(left, "Hint on game tooltips", false, function(on)
+  self.tipHint = trackFont(ns.Checkbox(right, "Hint on game tooltips", false, function(on)
     ns.db.tipHint = on
-  end)
-  self.tipHint:SetWidth(170)
+  end), nil)
+  trackFont(self.tipHint.label, GameFontHighlightSmall)
+  self.tipHint:SetWidth(180)
   self.tipHint:SetHeight(22)
   self.tipHint:SetPoint("LEFT", def, "RIGHT", 14, 0)
 
   -- The capture box: hold modifiers, click it with any mouse button.
-  local cap = ns.TooltipPanel(left)
-  cap:SetPoint("TOPLEFT", change, "BOTTOMLEFT", 0, -10)
+  local cap = ns.TooltipPanel(right)
+  cap:SetPoint("TOPLEFT", change, "BOTTOMLEFT", 0, -8)
   cap:SetSize(430, 64)
   cap:EnableMouse(true)
-  cap:SetFrameLevel(left:GetFrameLevel() + 10)
+  cap:SetFrameLevel(right:GetFrameLevel() + 10)
   local capText = cap:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   capText:SetPoint("TOPLEFT", 12, -12)
   capText:SetPoint("RIGHT", -12, 0)
@@ -193,12 +360,12 @@ function O:Build(content)
   cap:Hide()
   self.mouseCap = cap
 
-  local h2 = header(left, "Open window key", 18, -214)
-  local d2 = note(left, "A keyboard key that opens or closes this window. It is also listed in the game's "
-    .. "Key Bindings under AddOns.", h2, -12, 430)
-  self.keyText = left:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-  self.keyText:SetPoint("TOPLEFT", d2, "BOTTOMLEFT", 0, -14)
-  local setKey = ns.Button(left, "Set key", 150, 24, function()
+  local openLbl = trackFont(right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
+  openLbl:SetPoint("TOPLEFT", change, "BOTTOMLEFT", 0, -14)
+  openLbl:SetText(ns.T("Open window key"))
+  self.keyText = trackFont(right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge"), GameFontHighlightLarge)
+  self.keyText:SetPoint("TOPLEFT", openLbl, "BOTTOMLEFT", 0, -6)
+  local setKey = ns.Button(right, "Set key", 150, 24, function()
     me:StopCapture()
     if InCombatLockdown and InCombatLockdown() then
       me.warn:SetText("Key bindings can't change during combat.")
@@ -207,8 +374,8 @@ function O:Build(content)
     me.keyCap:Show()
     setKeyboardCapture(me.keyCap, true)
   end)
-  setKey:SetPoint("TOPLEFT", self.keyText, "BOTTOMLEFT", 0, -12)
-  local clear = ns.Button(left, "Clear", 90, 24, function()
+  setKey:SetPoint("TOPLEFT", self.keyText, "BOTTOMLEFT", 0, -8)
+  local clear = ns.Button(right, "Clear", 90, 24, function()
     me:StopCapture()
     if InCombatLockdown and InCombatLockdown() then
       me.warn:SetText("Key bindings can't change during combat.")
@@ -219,10 +386,10 @@ function O:Build(content)
   end)
   clear:SetPoint("LEFT", setKey, "RIGHT", 8, 0)
 
-  local kcap = ns.TooltipPanel(left)
-  kcap:SetPoint("TOPLEFT", setKey, "BOTTOMLEFT", 0, -10)
+  local kcap = ns.TooltipPanel(right)
+  kcap:SetPoint("TOPLEFT", setKey, "BOTTOMLEFT", 0, -8)
   kcap:SetSize(430, 52)
-  kcap:SetFrameLevel(left:GetFrameLevel() + 10)
+  kcap:SetFrameLevel(right:GetFrameLevel() + 10)
   local kText = kcap:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   kText:SetPoint("TOPLEFT", 12, -12)
   kText:SetPoint("RIGHT", -12, 0)
@@ -252,140 +419,54 @@ function O:Build(content)
   kcap:Hide()
   self.keyCap = kcap
 
-  self.warn = left:CreateFontString(nil, "OVERLAY", "GameFontRedSmall")
-  self.warn:SetPoint("BOTTOMLEFT", 18, 14)
-  self.warn:SetPoint("RIGHT", -18, 0)
-  self.warn:SetJustifyH("LEFT")
-
-  -- Right: general settings.
-  local right = ns.Page(content)
-  right:SetPoint("TOPLEFT", left, "TOPRIGHT", ns.SPINE_GAP, 0)
-  right:SetPoint("BOTTOMRIGHT", 0, 0)
-
-  local w = header(right, "Window", 18, -16)
-  local sl = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  sl:SetPoint("TOPLEFT", w, "BOTTOMLEFT", 2, -16)
-  sl:SetText(ns.T("Scale"))
-  local minus = ns.Button(right, "-", 28, 22, function() O.SetScale((ns.db.scale or 1) - STEP) end)
-  minus:SetPoint("LEFT", sl, "LEFT", 90, 0)
-  self.scaleText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  self.scaleText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
-  self.scaleText:SetWidth(46)
-  local plus = ns.Button(right, "+", 28, 22, function() O.SetScale((ns.db.scale or 1) + STEP) end)
-  plus:SetPoint("LEFT", self.scaleText, "RIGHT", 8, 0)
-
-  -- Text size of the lists (rows grow with it), applied at once.
-  local tl = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  tl:SetPoint("TOPLEFT", sl, "BOTTOMLEFT", 0, -16)
-  tl:SetText(ns.T("Text size"))
-  local function setText(v)
-    v = math.max(0.85, math.min(1.3, math.floor(v * 20 + 0.5) / 20))
-    ns.db.textScale = v
-    O.textText:SetText(string.format("%d%%", math.floor(v * 100 + 0.5)))
-    ns.ApplyTextScale()
-  end
-  local tminus = ns.Button(right, "-", 28, 22, function() setText((ns.db.textScale or 1) - 0.05) end)
-  tminus:SetPoint("LEFT", tl, "LEFT", 90, 0)
-  self.textText = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  self.textText:SetPoint("LEFT", tminus, "RIGHT", 8, 0)
-  self.textText:SetWidth(46)
-  local tplus = ns.Button(right, "+", 28, 22, function() setText((ns.db.textScale or 1) + 0.05) end)
-  tplus:SetPoint("LEFT", self.textText, "RIGHT", 8, 0)
-
-  local function check(label, anchor, y, onChange)
-    local cb = ns.Checkbox(right, label, false, onChange)
-    cb:SetWidth(320)
-    cb:SetHeight(22) -- 0.10.2: rows 24 apart so Display and Data fit the window
-    cb:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, y)
-    return cb
-  end
-  self.lock = check("Lock window position", tl, -14, function(on)
-    ns.db.locked = on
-  end)
-  self.esc = check("Close with Escape", self.lock, -2, function(on)
-    ns.db.escClose = on
-    ns.Window:ApplySettings()
-  end)
-  local resetPos = ns.Button(right, "Reset size and position", 172, 22, function()
-    ns.db.pos = nil
-    ns.Window:ResetSize() -- 0.16.1: the book's size is its scale
-    ns.Window:ResetPosition()
-    O:Refresh()
-  end)
-  resetPos:SetPoint("TOPLEFT", self.esc, "BOTTOMLEFT", 2, -6)
-
-  local dsp = header(right, "Display", 18, -176)
-  self.minimap = check("Show the minimap button", dsp, -12, function(on)
-    ns.MinimapButton:SetHidden(not on)
-  end)
-  self.tips = check("Show item tooltips when hovering lists", self.minimap, -2, function(on)
+  local gp = header(right, "Gameplay & Lists", setKey, -16)
+  self.tips = check(right, "Show item tooltips when hovering lists", gp, -10, function(on)
     ns.db.tooltips = on
   end)
-  self.hideDone = check("Hide completed quests", self.tips, -2, function(on)
+  self.hideDone = check(right, "Hide completed quests", self.tips, -2, function(on)
     ns.db.hideCompleted = on
     local Q = ns.Quests
     if Q.hideBox then Q.hideBox:SetChecked(on) end
     if Q.tree then Q:BuildTree() end
   end)
-  self.preview = check("Show the 3D preview beside the window", self.hideDone, -2, function(on)
-    ns.db.preview = on
-    if ns.Preview then ns.Preview:OnTab(ns.Window.current) end
-  end)
-  self.portraits = check("Show NPC portraits in lists and pages", self.preview, -2, function(on)
-    ns.db.portraits = on
-    ns:Print("NPC portraits " .. (on and "on" or "off") .. ". Lists redraw as you open them.")
-  end)
-
-  local dat = header(right, "Data", 18, -330)
-  self.questie = check("Use the Questie database when it is installed", dat, -12, function(on)
-    ns.db.useQuestie = on
-    ns.Questie.ok = nil
-    ns.Window:RefreshQuestie()
-  end)
-  self.localNames = check("Names in my language (ForeverDB_Locales, after /reload)", self.questie, -2, function(on)
+  self.localNames = check(right, "Names in my language (ForeverDB_Locales, after /reload)", self.hideDone, -2, function(on)
     ns.db.localNames = on
     ns:Print("names in your language " .. (on and "on" or "off") .. ". Type /reload for it to take effect.")
   end)
-  -- Entries the data knows almost nothing about (no name: "Item 239217"), and
-  -- ones players never get (unused, test and developer-only: Data:IsUnobtainable).
-  self.showAll = check("Show unnamed, unused and developer-only entries", self.localNames, -2, function(on)
+  self.combatPause = check(right, "Pause background work in combat", self.localNames, -2, function(on)
+    ns.db.pauseInCombat = on
+  end)
+  self.showAll = check(right, "Show unnamed, unused and developer-only entries", self.combatPause, -2, function(on)
     ns.db.showAll = on
     if ns.Items and ns.Items.tree and ns.Data.itemIndex then ns.Items:BuildTree() end
     if ns.Professions and ns.Professions.tree and ns.Data.itemIndex then ns.Professions:BuildTree() end
     if ns.Quests and ns.Quests.tree then ns.Quests:BuildTree() end
     if ns.Npcs and ns.Npcs.tree and ns.Data.npcIndex then ns.Npcs:BuildTree() end
   end)
-  self.atlasLoot = check("Use AtlasLoot Forever for dungeon bosses and loot", self.showAll, -2, function(on)
+
+  local dat = header(right, "Integrations & Data", self.showAll, -14)
+  self.questie = check(right, "Use the Questie database when it is installed", dat, -10, function(on)
+    ns.db.useQuestie = on
+    ns.Questie.ok = nil
+    ns.Window:RefreshQuestie()
+  end)
+  self.atlasLoot = check(right, "Use AtlasLoot Forever for dungeon bosses and loot", self.questie, -2, function(on)
     ns.db.atlasLoot = on
     ns.Data.dungeons = nil
     if ns.Dungeons and ns.Dungeons.tree then ns.Dungeons:Reload() end
     me:RefreshData()
   end)
-  local resetFold = ns.Button(right, "Unfold everything", 150, 22, function()
-    O.ResetFolds()
-  end)
-  -- Beside Reset size and position; what it does is in its tooltip.
-  resetFold:SetPoint("LEFT", resetPos, "RIGHT", 8, 0)
-  resetFold:HookScript("OnEnter", function(b)
-    GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-    GameTooltip:SetText(ns.T("Unfold everything"))
-    GameTooltip:AddLine(ns.T("Forgets which list groups and page sections you opened or folded."), 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  resetFold:HookScript("OnLeave", ns.HideTooltip)
 
-  -- Where the data comes from: library build, Questie database, names.
-  -- (The window itself no longer shows these.) Left panel, under the key.
   self.dataLines = {}
-  local anchor = header(left, "Data status", 18, -352)
+  local anchor = self.atlasLoot
   for i = 1, 4 do
-    local row = CreateFrame("Frame", nil, left)
-    row:SetSize(380, 16)
-    row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, i == 1 and -12 or -2)
+    local row = CreateFrame("Frame", nil, right)
+    row:SetSize(400, 16)
+    row:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, i == 1 and -8 or -2)
     row.dot = row:CreateTexture(nil, "ARTWORK")
     row.dot:SetSize(8, 8)
     row.dot:SetPoint("LEFT", 2, 0)
-    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.text = trackFont(row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), GameFontHighlightSmall)
     row.text:SetPoint("LEFT", row.dot, "RIGHT", 6, 0)
     row.text:SetPoint("RIGHT", 0, 0)
     row.text:SetJustifyH("LEFT")
@@ -396,22 +477,29 @@ function O:Build(content)
   self.dataLines[2]:SetScript("OnEnter", function(b)
     local Q = ns.Questie
     GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-    GameTooltip:SetText(Q:Available() and "Questie database connected" or "Questie database not detected")
+    GameTooltip:SetText(ns.T(Q:Available() and "Questie database connected" or "Questie database not detected"))
     if Q.version then GameTooltip:AddLine("QuestieDB " .. Q.version, 0.64, 0.60, 0.52) end
     if not Q:Available() and Q.reason then GameTooltip:AddLine(Q.reason, 0.64, 0.60, 0.52, true) end
-    GameTooltip:AddLine("Adds quest objectives, quests started by items and objects, breadcrumbs, reputation "
-      .. "rewards, NPC services and more sources. Everything else works without it.", 1, 1, 1, true)
+    GameTooltip:AddLine(ns.T("Adds quest objectives, quests started by items and objects, breadcrumbs, reputation "
+      .. "rewards, NPC services and more sources. Everything else works without it."), 1, 1, 1, true)
     GameTooltip:Show()
   end)
   self.dataLines[2]:SetScript("OnLeave", ns.HideTooltip)
 
-  -- At the foot of the left column, inside its border (under the data
-  -- status it ran past the panel's edge).
-  local ver = left:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  ver:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 16, 12)
-  local v = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")
-    or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version"))
-  ver:SetText("Archivum " .. tostring(v or "") .. "  ·  Comitê da Tocha")
+  self.warn = trackFont(right:CreateFontString(nil, "OVERLAY", "GameFontRedSmall"), GameFontRedSmall)
+  self.warn:SetPoint("BOTTOMLEFT", 18, 12)
+  self.warn:SetPoint("RIGHT", -18, 0)
+  self.warn:SetJustifyH("LEFT")
+
+  if ns.OnTextScale then
+    ns.OnTextScale(function(_, sc)
+      for _, e in ipairs(scaledFonts) do ns.ScaleFont(e.fs, e.obj, sc) end
+    end)
+  end
+
+  if ns.OnPageTheme then
+    ns.OnPageTheme(function() if me.built then me:Refresh() end end)
+  end
 
   self.built = true
   return {
@@ -435,6 +523,39 @@ function O.SetScale(v)
   O:Refresh()
 end
 
+function O.SetTextSize(v)
+  local base, lo, hi = ns.TextSizeBounds()
+  v = math.max(lo, math.min(hi, math.floor((tonumber(v) or base) + 0.5)))
+  ns.db.textSize = v
+  ns.db.textScale = v / base
+  if O.built then O.textText:SetText(tostring(v)) end
+  ns.ApplyTextScale()
+end
+
+function O.SetPageBrightness(v)
+  local W = ns.Window
+  v = math.max(W.MIN_BRIGHTNESS, math.min(W.MAX_BRIGHTNESS, tonumber(v) or W.DEFAULT_BRIGHTNESS))
+  v = math.floor(v / STEP + 0.5) * STEP
+  ns.db.pageBrightness = v
+  W:ApplyPageBrightness()
+  if O.built then
+    O.brightSlider:Set(v)
+    O.brightText:SetText(string.format("%d%%", math.floor(v * 100 + 0.5)))
+  end
+end
+
+function O.SetSimpleOpacity(v)
+  local W = ns.Window
+  v = math.max(W.MIN_OPACITY, math.min(W.MAX_OPACITY, tonumber(v) or W.DEFAULT_OPACITY))
+  v = math.floor(v / STEP + 0.5) * STEP
+  ns.db.simpleBgOpacity = v
+  W:ApplySimpleOpacity()
+  if O.built then
+    O.opacitySlider:Set(v)
+    O.opacityText:SetText(string.format("%d%%", math.floor(v * 100 + 0.5)))
+  end
+end
+
 function O.Unbind()
   if not GetBindingKey then return end
   local keys = { GetBindingKey(BINDING) }
@@ -454,11 +575,16 @@ end
 function O.ResetFolds()
   wipe(ns.db.open)
   wipe(ns.db.sections)
-  for _, t in ipairs({ ns.Items, ns.Quests, ns.Npcs, ns.Professions, ns.Inspector }) do
+  if ns.db.djOpen then wipe(ns.db.djOpen) end
+  for _, t in ipairs({
+    ns.Items, ns.Quests, ns.Npcs, ns.ZonesTab, ns.FactionsTab, ns.SetsTab,
+    ns.Professions, ns.Classes, ns.Trainers, ns.Inspector,
+  }) do
     if t and t.tree then t.tree:Rebuild() end
     if t and t.detail and t.detail.tree then t.detail.tree:Rebuild() end
   end
-  ns:Print("all groups and sections are back to their starting fold.")
+  if ns.Dungeons and ns.Dungeons.list then ns.Dungeons:BuildTree() end
+  ns:Print(ns.T("all groups and sections are back to their starting fold."))
 end
 
 ns.Window:RegisterTab("options", "Options", function(content)

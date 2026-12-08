@@ -57,7 +57,12 @@ local defaults = {
   localNames = true,        -- load ForeverDB_Locales on non-English clients
   -- 0.8.0
   sort = {},                -- list sort orders by tab
-  textScale = 1,            -- list text size (Options)
+  textSize = 12,            -- list & Options text size in points (Options)
+  textScale = 1.2,          -- legacy list text scale (Options)
+  pageBrightness = 0.60,    -- book page brightness, 0.40..1.00 (Options)
+  simpleUI = false,         -- replace book/ribbon art with simple game tooltip panels
+  simpleBgOpacity = 0.95,   -- Simple UI background opacity, 0.20..1.00 (Options)
+  pauseInCombat = true,     -- pause background scans/preloads during combat lockdown
   -- 0.10.8
   djOpen = {},              -- journal instances shown with their wings unfolded
   pins = {},                -- Inspector pages pinned on top of the list
@@ -105,6 +110,12 @@ function Archivum_Toggle()
   ns.Window:Toggle()
 end
 
+-- True when background scans/preloads should wait out combat lockdown.
+function ns.CombatPaused()
+  if ns.db and ns.db.pauseInCombat == false then return false end
+  return InCombatLockdown and InCombatLockdown() and true or false
+end
+
 local function applyDefaults(db, def)
   for k, v in pairs(def) do
     if db[k] == nil then
@@ -134,6 +145,7 @@ events:SetScript("OnEvent", function(_, event, name)
     -- first-open warm-up, Data:WarmUp); nothing loads at login.
     ArchivumDB.preload = nil
     ns.db = ArchivumDB
+    if ns.ApplyPageTheme then ns.ApplyPageTheme(true) end
   end
 end)
 

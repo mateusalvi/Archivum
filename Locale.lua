@@ -61,6 +61,14 @@ local T = {
   -- Options headers and notes
   ["Window"] = "Janela", ["Display"] = "Exibição", ["Data"] = "Dados", ["Inspect shortcut"] = "Atalho de inspeção",
   ["Open window key"] = "Tecla para abrir a janela", ["Text size"] = "Tamanho do texto", ["Scale"] = "Escala",
+  ["Page brightness"] = "Brilho das páginas",
+  ["Dims the book's pages (70% by default; 100% is full brightness). Right-click to reset."] =
+    "Escurece as páginas do livro (70% por padrão; 100% é o brilho original). Clique direito para redefinir.",
+  ["Locked while Simple UI is enabled."] = "Bloqueado enquanto a interface simples estiver ativada.",
+  ["Locked until Enable Simple UI is checked."] = "Bloqueado até ativar a interface simples.",
+  ["Background opacity"] = "Opacidade do fundo",
+  ["Adjusts the Simple UI background opacity (95% by default). Right-click to reset."] =
+    "Ajusta a opacidade do fundo da interface simples (95% por padrão). Clique direito para redefinir.",
   ["Forgets which list groups and page sections you opened or folded."] =
     "Esquece quais grupos e seções você abriu ou dobrou.",
   -- Page tabs
@@ -92,6 +100,18 @@ local T = {
   ["New"] = "Nova", ["Killed"] = "Derrotado", ["Loot"] = "Saque", ["dungeons"] = "masmorras", ["raids"] = "raides",
   ["Nothing matches"] = "Nada encontrado",
   ["Use AtlasLoot Forever for dungeon bosses and loot"] = "Usar o AtlasLoot Forever para chefes e saques das masmorras",
+  ["Pause background work in combat"] = "Pausar tarefas em segundo plano em combate",
+  ["Data status"] = "Estado dos dados",
+  ["Not set"] = "Não definida",
+  ["or"] = "ou",
+  ["Questie database connected"] = "Banco de dados do Questie conectado",
+  ["Questie database not detected"] = "Banco de dados do Questie não detectado",
+  ["Adds quest objectives, quests started by items and objects, breadcrumbs, reputation "
+    .. "rewards, NPC services and more sources. Everything else works without it."] =
+    "Adiciona objetivos de missões, missões iniciadas por itens e objetos, sequências, "
+    .. "recompensas de reputação, serviços de PNJs e mais fontes. Todo o resto funciona sem ele.",
+  ["all groups and sections are back to their starting fold."] =
+    "todos os grupos e seções voltaram ao estado inicial.",
   -- Inspector
   ["BROWSE"] = "EXPLORAR", ["TYPE 2 OR MORE LETTERS"] = "DIGITE 2 OU MAIS LETRAS", ["Zones"] = "Zonas",
   ["Factions"] = "Facções", ["Item sets"] = "Conjuntos", ["Recently inspected"] = "Inspecionados recentemente",
@@ -192,5 +212,14 @@ local T = {
     "Clique para abrir o mapa do Archivum, com todas as zonas e o papel de cada local.",
   ["No map art for this zone on this client."] = "Sem arte de mapa para esta zona neste cliente.",
   ["New in WoW Forever"] = "Novo no WoW Forever", ["data pending"] = "dados pendentes",
+  -- 0.16.3: zone fishing & bind filter
+  ["FISHING"] = "PESCA", ["BIND"] = "VÍNCULO",
+  ["BoE"] = "BoE", ["BoP"] = "BoP",
+  ["Filter by bind type (BoE, BoP, Quest)."] = "Filtrar por tipo de vínculo (BoE, BoP, Missão).",
+  ["Appearance"] = "Aparência", ["Window & Navigation"] = "Janela e navegação",
+  ["Shortcuts"] = "Atalhos", ["Gameplay & Lists"] = "Jogabilidade e listas",
+  ["Integrations & Data"] = "Integrações e dados",
+  ["Dims the book's pages (60% by default; 100% is full brightness). Right-click to reset."] =
+    "Escurece as páginas do livro (60% por padrão; 100% é brilho máximo). Clique com o botão direito para redefinir.",
 }
 for k, v in pairs(T) do L[k] = v end

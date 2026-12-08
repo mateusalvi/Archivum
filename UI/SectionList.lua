@@ -48,10 +48,7 @@ local function inkOf(c)
   return k[1], k[2], k[3]
 end
 local function inkCodes(s)
-  return (s:gsub("|c(%x%x)(%x%x%x%x%x%x)", function(a, rgb)
-    local r, g, b = tonumber(rgb:sub(1, 2), 16) / 255, tonumber(rgb:sub(3, 4), 16) / 255, tonumber(rgb:sub(5, 6), 16) / 255
-    return "|c" .. a .. hex(inkOf({ r, g, b })):sub(5)
-  end))
+  return ns.InkCodes and ns.InkCodes(s) or s
 end
 
 -- ---------------------------------------------------------------------------
@@ -296,6 +293,11 @@ function ns.SectionList(parent, opts)
   L.offset = 0
   L.maxOff = 0
 
+  local sc = ns.TextScale and ns.TextScale() or 1
+  local iconSz = math.max(26, math.floor(ICON * sc + 0.5))
+  local entryH = math.floor(ENTRY_H * sc + 0.5)
+  local headerH = math.floor(HEADER_H * sc + 0.5)
+
   L.title = L:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   L.title:SetPoint("TOPLEFT", 18, -16)
   L.title:SetJustifyH("LEFT")
@@ -309,11 +311,17 @@ function ns.SectionList(parent, opts)
   L.path:SetWordWrap(false)
   L.title:SetWordWrap(false)
   if ink then
-    L.title:SetFont(ns.MORPHEUS, 18, "")
+    pcall(L.title.SetFont, L.title, ns.MORPHEUS, math.floor(18 * sc + 0.5), "")
     for _, fs in ipairs({ L.title, L.count, L.path }) do fs:SetShadowOffset(0, 0) end
     local m = ns.INK.muted
     L.count:SetTextColor(m[1], m[2], m[3])
     L.path:SetTextColor(m[1], m[2], m[3])
+  elseif ns.ScaleFont then
+    ns.ScaleFont(L.title, GameFontNormalLarge, sc)
+  end
+  if ns.ScaleFont then
+    ns.ScaleFont(L.count, GameFontDisableSmall, sc)
+    ns.ScaleFont(L.path, GameFontDisableSmall, sc)
   end
 
   local body = CreateFrame("Frame", nil, L)
@@ -330,6 +338,16 @@ function ns.SectionList(parent, opts)
     L:Refresh()
   end)
 
+  local function applyRowFonts(r)
+    if not ns.ScaleFont then return end
+    ns.ScaleFont(r.name, GameFontNormal, sc)
+    ns.ScaleFont(r.right1, GameFontHighlightSmall, sc)
+    ns.ScaleFont(r.right2, GameFontHighlightSmall, sc)
+    ns.ScaleFont(r.line2, GameFontHighlightSmall, sc)
+    ns.ScaleFont(r.head, GameFontNormal, sc)
+    ns.ScaleFont(r.headCount, GameFontDisableSmall, sc)
+  end
+
   local function makeRow()
     local r = CreateFrame("Button", nil, body)
     r:RegisterForClicks("LeftButtonUp")
@@ -337,16 +355,24 @@ function ns.SectionList(parent, opts)
     r.bg:SetAllPoints()
     local hl = r:CreateTexture(nil, "HIGHLIGHT")
     hl:SetAllPoints()
-    if ink then hl:SetColorTexture(0.36, 0.2, 0.05, 0.12) else hl:SetColorTexture(1, 1, 1, 0.06) end
+    if ink then
+      hl:SetColorTexture(1, 0.82, 0, 0.10)
+    else
+      hl:SetColorTexture(1, 1, 1, 0.06)
+    end
     r.hl = hl
     r.rule = r:CreateTexture(nil, "BORDER")
     r.rule:SetPoint("BOTTOMLEFT", 0, 0)
     r.rule:SetPoint("BOTTOMRIGHT", 0, 0)
     r.rule:SetHeight(1)
-    if ink then r.rule:SetColorTexture(0.36, 0.2, 0.05, 0.45) else r.rule:SetColorTexture(0.78, 0.6, 0.17, 0.45) end
+    if ink and not ns.DarkPages() then
+      r.rule:SetColorTexture(0.36, 0.2, 0.05, 0.45)
+    else
+      r.rule:SetColorTexture(0.78, 0.6, 0.17, 0.45)
+    end
 
     r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetSize(ICON, ICON)
+    r.icon:SetSize(iconSz, iconSz)
     r.icon:SetPoint("LEFT", 2, 0)
 
     r.right1 = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -373,6 +399,7 @@ function ns.SectionList(parent, opts)
     r.headCount = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     r.headCount:SetPoint("RIGHT", -8, 0)
     r.head:SetPoint("RIGHT", r.headCount, "LEFT", -8, 0)
+    applyRowFonts(r)
     if ink then
       local t, m = ns.INK.text, ns.INK.muted
       for _, fs in ipairs({ r.name, r.right1, r.right2, r.line2, r.head, r.headCount }) do
@@ -399,7 +426,7 @@ function ns.SectionList(parent, opts)
   end
 
   -- 0.16: flat portraits that follow their NPC as the page scrolls.
-  local portraits = ns.PortraitPool(ICON, true)
+  local portraits = ns.PortraitPool(iconSz, true)
 
   local function paint(r, e)
     r.entry = e
@@ -409,6 +436,14 @@ function ns.SectionList(parent, opts)
     r.headCount:SetShown(e.header)
     r.rule:SetShown(e.header)
     r.hl:SetShown(entryOnly)
+    if ink then
+      if ns.DarkPages() then
+        r.rule:SetColorTexture(0.78, 0.6, 0.17, 0.45)
+      else
+        r.rule:SetColorTexture(0.36, 0.2, 0.05, 0.45)
+      end
+      r.headCount:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+    end
     if e.header then
       portraits:Want(r, nil)
       r.bg:SetColorTexture(0, 0, 0, 0)
@@ -435,6 +470,18 @@ function ns.SectionList(parent, opts)
     local cr, cg, cb = (ink and inkOf or colorOf)(t.color)
     r.name:SetTextColor(cr, cg, cb)
     r.name:SetText(t.name or "")
+    if ink then
+      local tc, mc = ns.INK.text, ns.INK.muted
+      r.right1:SetTextColor(tc[1], tc[2], tc[3])
+      r.right2:SetTextColor(tc[1], tc[2], tc[3])
+      r.line2:SetTextColor(tc[1], tc[2], tc[3])
+      r.headCount:SetTextColor(mc[1], mc[2], mc[3])
+      if ns.DarkPages() then
+        r.hl:SetColorTexture(1, 0.82, 0, 0.10)
+      else
+        r.hl:SetColorTexture(0.36, 0.2, 0.05, 0.12)
+      end
+    end
     local tx = ink and inkCodes or tostring
     r.right1:SetText(tx(t.right1 or ""))
     r.line2:SetText(tx(t.line2 or ""))
@@ -450,7 +497,7 @@ function ns.SectionList(parent, opts)
     end
   end
 
-  local function heightOf(e) return e.header and HEADER_H or ENTRY_H end
+  local function heightOf(e) return e.header and headerH or entryH end
 
   function L:Refresh()
     local h = body:GetHeight() or 0
@@ -463,7 +510,7 @@ function ns.SectionList(parent, opts)
     sb:SetShown(self.maxOff > 0)
     if sb.SyncArrows then sb:SyncArrows() end
     local y, used = 0, 0
-    portraits:Begin(math.floor(h / ICON))
+    portraits:Begin(math.floor(h / iconSz))
     for i = 1, #self.flat - self.offset do
       local e = self.flat[self.offset + i]
       local rh = heightOf(e)
@@ -543,6 +590,47 @@ function ns.SectionList(parent, opts)
     self.emptyFs:SetShown(#out == 0)
     computeMax()
     self:Refresh()
+  end
+
+  if ns.OnTextScale then
+    ns.OnTextScale(function(_, newSc)
+      sc = newSc
+      iconSz = math.max(26, math.floor(ICON * sc + 0.5))
+      entryH = math.floor(ENTRY_H * sc + 0.5)
+      headerH = math.floor(HEADER_H * sc + 0.5)
+      if portraits.SetSize then portraits:SetSize(iconSz) end
+      if ink then
+        pcall(L.title.SetFont, L.title, ns.MORPHEUS, math.floor(18 * sc + 0.5), "")
+      elseif ns.ScaleFont then
+        ns.ScaleFont(L.title, GameFontNormalLarge, sc)
+      end
+      if ns.ScaleFont then
+        ns.ScaleFont(L.count, GameFontDisableSmall, sc)
+        ns.ScaleFont(L.path, GameFontDisableSmall, sc)
+        if L.emptyFs then ns.ScaleFont(L.emptyFs, GameFontDisable, sc) end
+      end
+      for _, r in ipairs(L.rows) do
+        r.icon:SetSize(iconSz, iconSz)
+        applyRowFonts(r)
+      end
+      computeMax()
+      L:Refresh()
+    end)
+  end
+
+  if ink and ns.OnPageTheme then
+    ns.OnPageTheme(function()
+      local m = ns.INK.muted
+      L.count:SetTextColor(m[1], m[2], m[3])
+      L.path:SetTextColor(m[1], m[2], m[3])
+      if L.emptyFs then L.emptyFs:SetTextColor(m[1], m[2], m[3]) end
+      if L.node then
+        local c = L.node.color or C.gold
+        c = (c == C.gold) and ns.INK.header or ns.Ink(c)
+        L.title:SetTextColor(c[1], c[2], c[3])
+        L:Refresh()
+      end
+    end)
   end
 
   body:SetScript("OnSizeChanged", function()

@@ -33,7 +33,9 @@ local function byStat(a, b)
 end
 
 -- The row's right-hand text for a stat sort: the value it is sorted by.
-local function statText(key, v)
+-- Shows "..." while the item's stats are not cached on the client yet.
+local function statText(key, v, cached)
+  if not cached then return "..." end
   if not v or v < 0 then return "" end
   if key == "sell" then return GetCoinTextureString and GetCoinTextureString(v) or tostring(v) end
   if key == "dps" then return string.format("%.1f", v) end
@@ -129,7 +131,7 @@ function Items:BuildTree()
           if stat then
             local st = ns.Data:ItemStats(it.id)
             it.sv = st and st[sortKey] or -1
-            it.right = statText(sortKey, it.sv)
+            it.right = statText(sortKey, it.sv, st ~= nil)
           else
             it.right = (it.level or 0) > 0 and tostring(it.level) or ""
           end

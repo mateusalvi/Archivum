@@ -1,5 +1,16 @@
 # Archivum changelog
 
+## 0.16.3
+
+**The book, readability and options**
+- Resized the book to match the game's own Spellbook proportions (`1250 x 748`, equal portrait pages instead of wide landscape ones), trimming the excess blank width on list panes while keeping both sides proportional, and aligned the title band (title left, Search everything centred, inspect hint right); window scale range is now `50%` to `200%`
+- The book's pages are 40% darker by default (60% brightness), with a new **Options > Page brightness** slider (40% to 100% in 5% steps; mouse wheel nudges it, right-click resets to 60%)
+- Adaptive page text contrast: on lighter pages (70% to 100%), text uses deeper perceptual-luminance inks (deep forest green, royal navy, imperial plum, crimson and espresso body ink, with a warm sepia selection wash instead of bright yellow); on darker pages (40% to 65%), text switches live to warm vellum cream, gold headers and Blizzard's vivid native item-quality colours
+- **Options > Enable Simple UI** (off by default): swaps the book cover, corners, pages and silk ribbons for the game's dark tooltip panel and compact dark tabs without changing panel sizes or layout, paired with a **Background opacity** slider (20% to 100%, 95% default; locked when Simple UI is off, and locks Page brightness when Simple UI is on)
+- **Options > Text size** now defaults to `12` and steps by integer font point sizes (`8` to `16`) across lists, Options, and top ribbon tabs, migrating any saved percentage setting automatically
+- Reorganized the **Options** tab around player-facing groups (**Appearance**, **Window & Navigation**, **Shortcuts**, **Gameplay & Lists**, **Integrations & Data**) and added a toggle for **Pause background work in combat**
+- Added a **Bind** filter (`All`, `BoE`, `BoP`, `Quest`) in **Items > Filters**, a `"..."` pending indicator when item stats are still loading, and a **FISHING** section on Zone pages in the Inspector
+
 ## 0.16.2
 
 **Fixes**

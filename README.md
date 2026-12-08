@@ -119,8 +119,8 @@ client lacks them). Each tab's list is on the left page and its entry on the rig
 tabs are silk ribbon bookmarks hanging over the top of the pages, each with its icon. Above
 the book a thin band holds the title, Search everything, the status line and the inspect
 hint. The book is laid out at one size and never stretches: drag the grip in its
-bottom-right corner to scale it evenly (50% to 140%). Options has a text size for the lists
-and Reset size and position. Every entry pane (Items, Quests, NPCs, Professions
+bottom-right corner to scale it evenly (50% to 140%). Options has a page brightness slider,
+Simple UI (with a background opacity slider), an integer text size for the lists and Reset size and position. Every entry pane (Items, Quests, NPCs, Professions
 and the Inspector) has the same **Link in Chat** and **Waypoint** buttons.
 
 **Dungeon journal.** The Dungeons tab lists the 19 dungeons and 7 raids in level order.
@@ -153,9 +153,11 @@ The logo also shows in the minimap's addon menu and as a round button on the min
 edge. Click either to open or close the window. Drag the button to move it around the
 minimap; `/archivum minimap` hides it if you prefer the menu.
 
-## Status: 0.16.2
+## Status: 0.16.3
 
-0.16.2 fixes list text growing bigger on every redraw when Options > Text size isn't 100%, and applies a new text size at once, with no /reload.
+0.16.3 resizes the book to match the in-game Spellbook's portrait-page proportions (with a left/centre/right-aligned title band), dims the pages by 30% by default (70% brightness) with an Options > Page brightness slider (40% to 100%, right-click to reset), adapts text and quality colours automatically between deep inks on light pages (70%-100%) and warm cream / vivid native quality colours on dark pages (40%-65%), adds an Enable Simple UI toggle with a Background opacity slider (mutually locked with Page brightness), and switches Options > Text size from percentages to integer point sizes.
+
+Earlier (0.16.2): 0.16.2 fixes list text growing bigger on every redraw when Options > Text size isn't 100%, and applies a new text size at once, with no /reload.
 
 Earlier (0.16.1): 0.16.1 turns the window into an open book: a leather cover with rounded corners, a gold tooled line and the bronze corner filigree of the game's Appearances window; the game's own spellbook pages, the list on the left and the entry on the right, written in ink; silk ribbon bookmarks with icons for the tabs; a thin title band with a wider Search everything box; and a corner grip that scales the whole book evenly. CHANGELOG.md has the details.
 

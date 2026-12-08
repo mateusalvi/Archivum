@@ -10,9 +10,12 @@ local S = {}
 ns.TopSearch = S
 
 local MAX_ROWS = 10
-local ROW_H = 22
+local BASE_ROW_H = 22
 local WIDTH = 340
 local DELAY = 0.12 -- wait for a pause in typing before searching
+local function rowHeight()
+  return math.floor(BASE_ROW_H * (ns.TextScale and ns.TextScale() or 1) + 0.5)
+end
 
 local KIND_LABEL = { zone = "Zone", dungeon = "Dungeon", item = "Item", quest = "Quest", npc = "NPC",
                      object = "Object", faction = "Faction", set = "Item set" }
@@ -113,26 +116,32 @@ function S:Attach(f, x, y, w, h)
   list:Hide()
   self.list = list
   self.rows = {}
-  self.portraits = ns.PortraitPool(18, true)
+  local rh = rowHeight()
+  local iconSz = math.max(14, math.floor(18 * (ns.TextScale and ns.TextScale() or 1) + 0.5))
+  self.portraits = ns.PortraitPool(iconSz, true)
   for i = 1, MAX_ROWS + 1 do
     local r = CreateFrame("Button", nil, list)
-    r:SetHeight(ROW_H)
-    r:SetPoint("TOPLEFT", 10, -10 - (i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * ROW_H)
+    r:SetHeight(rh)
+    r:SetPoint("TOPLEFT", 10, -10 - (i - 1) * rh)
+    r:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * rh)
     r.hl = r:CreateTexture(nil, "BACKGROUND")
     r.hl:SetAllPoints()
     r.hl:SetColorTexture(1, 0.82, 0, 0.14)
     r.hl:Hide()
     r.icon = r:CreateTexture(nil, "ARTWORK")
-    r.icon:SetSize(18, 18)
+    r.icon:SetSize(iconSz, iconSz)
     r.icon:SetPoint("LEFT", 2, 0)
     r.kind = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     r.kind:SetPoint("RIGHT", -4, 0)
     r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r.name:SetPoint("LEFT", 26, 0)
+    r.name:SetPoint("LEFT", iconSz + 8, 0)
     r.name:SetPoint("RIGHT", r.kind, "LEFT", -6, 0)
     r.name:SetJustifyH("LEFT")
     r.name:SetWordWrap(false)
+    if ns.ScaleFont then
+      ns.ScaleFont(r.kind, GameFontDisableSmall)
+      ns.ScaleFont(r.name, GameFontHighlightSmall)
+    end
     r:SetScript("OnEnter", function(me)
       S:Highlight(me.index)
       if me.entry and me.entry.kind == "item" then ns.ShowItemTooltip(me, me.entry.id) end
@@ -236,10 +245,11 @@ function S:Paint(matches, total, note)
   end
   self.portraits:Finish(rows)
   -- The last line: a note, "nothing found", or "See all N matches".
+  local rh = rowHeight()
   local last = rows[MAX_ROWS + 1]
   last:ClearAllPoints()
-  last:SetPoint("TOPLEFT", 10, -10 - n * ROW_H)
-  last:SetPoint("TOPRIGHT", -10, -10 - n * ROW_H)
+  last:SetPoint("TOPLEFT", 10, -10 - n * rh)
+  last:SetPoint("TOPRIGHT", -10, -10 - n * rh)
   last.icon:Hide()
   last.kind:SetText("")
   last.entry = nil
@@ -259,8 +269,34 @@ function S:Paint(matches, total, note)
   self.count = n
   self.sel = n > 0 and 1 or nil
   self:Highlight(self.sel)
-  self.list:SetHeight(20 + (n + 1) * ROW_H)
+  self.list:SetHeight(20 + (n + 1) * rh)
   if self.box.edit:HasFocus() or self.list:IsMouseOver() then self.list:Show() end
+end
+
+if ns.OnTextScale then
+  ns.OnTextScale(function(_, sc)
+    if not S.rows then return end
+    local rh = rowHeight()
+    local iconSz = math.max(14, math.floor(18 * sc + 0.5))
+    if S.portraits and S.portraits.SetSize then S.portraits:SetSize(iconSz) end
+    for i, r in ipairs(S.rows) do
+      r:SetHeight(rh)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 10, -10 - (i - 1) * rh)
+      r:SetPoint("TOPRIGHT", -10, -10 - (i - 1) * rh)
+      r.icon:SetSize(iconSz, iconSz)
+      r.name:ClearAllPoints()
+      r.name:SetPoint("LEFT", iconSz + 8, 0)
+      r.name:SetPoint("RIGHT", r.kind, "LEFT", -6, 0)
+      if ns.ScaleFont then
+        ns.ScaleFont(r.kind, GameFontDisableSmall, sc)
+        ns.ScaleFont(r.name, GameFontHighlightSmall, sc)
+      end
+    end
+    if S.list and S.list:IsShown() then
+      S.list:SetHeight(20 + ((S.count or 0) + 1) * rh)
+    end
+  end)
 end
 
 function S:Highlight(i)

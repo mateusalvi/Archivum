@@ -874,6 +874,52 @@ local function dungeonChecks()
       and ("the Collections window's filigree, " .. str(fi and fi.width) .. "x" .. str(fi and fi.height))
       or "our brass guards (no collections-background-corner atlas)")
   end
+  if ns.Window and ns.Window.PageBrightness then
+    local b = ns.Window:PageBrightness()
+    local okB = b >= ns.Window.MIN_BRIGHTNESS and b <= ns.Window.MAX_BRIGHTNESS
+    add(okB and "PASS" or "FAIL", "Book page brightness", string.format("%d%% (%s, %dx%d, list %dpx)",
+      math.floor(b * 100 + 0.5), ns.DarkPages and ns.DarkPages() and "dark pages / light ink" or "light pages / dark ink",
+      ns.Window.WIDTH or 0, ns.Window.HEIGHT or 0, ns.LIST_W or 0))
+    add("INFO", "Simple UI", (ns.Window.SimpleUI and ns.Window:SimpleUI())
+      and ("on (opacity " .. math.floor((ns.Window:SimpleBgOpacity() or 0.95) * 100 + 0.5) .. "%)")
+      or "off (default)")
+  end
+  if ns.Ink and ns.DarkPages and ns.db then
+    local savedB = ns.db.pageBrightness
+    ns.db.pageBrightness = 0.85
+    if ns.ApplyPageTheme then ns.ApplyPageTheme(true) end
+    local lg = ns.Ink(ns.Quality[2]) -- Uncommon green on light page
+    local lightLum = 0.2126 * lg[1] + 0.7152 * lg[2] + 0.0722 * lg[3]
+    ns.db.pageBrightness = 0.45
+    if ns.ApplyPageTheme then ns.ApplyPageTheme(true) end
+    local dg = ns.Ink(ns.Quality[2]) -- Uncommon green on dark page
+    local darkLum = 0.2126 * dg[1] + 0.7152 * dg[2] + 0.0722 * dg[3]
+    ns.db.pageBrightness = savedB
+    if ns.ApplyPageTheme then ns.ApplyPageTheme(true) end
+    add((lightLum < 0.24 and darkLum > 0.50) and "PASS" or "FAIL", "Adaptive ink contrast",
+      string.format("green lum: light page %.2f, dark page %.2f", lightLum, darkLum))
+  end
+  if ns.TextSize and ns.TextSizeBounds then
+    local base, lo, hi = ns.TextSizeBounds()
+    local curSz = ns.TextSize()
+    local okSz = curSz == math.floor(curSz) and curSz >= lo and curSz <= hi
+    add(okSz and "PASS" or "FAIL", "List text size", string.format("%d (default %d, range %d-%d)", curSz, base, lo, hi))
+  end
+  if ns.Slider then
+    local heardS
+    local okS, sl = pcall(ns.Slider, getHolder(), 140, 0.4, 1.0, 0.05, 0.7, function(v) heardS = v end)
+    if okS and sl then
+      sl:Set(0.55)
+      local got = math.floor((sl:GetValue() or 0) * 100 + 0.5)
+      sl:SetValue(0.85)
+      local fired = heardS and math.floor(heardS * 100 + 0.5) or nil
+      sl:Hide()
+      add((got == 55 and fired == 85) and "PASS" or "FAIL", "Options slider widget",
+        "quiet Set -> " .. str(got) .. "%, change -> " .. str(fired) .. "%")
+    else
+      add("FAIL", "Options slider widget", str(sl))
+    end
+  end
   -- 0.16: the game's dungeon journal, read once per client build for the
   -- art and boss icons ForeverDB lacks.
   local okJ, jt = pcall(ns.Data.Journal, ns.Data)

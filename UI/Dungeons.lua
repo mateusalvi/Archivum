@@ -26,13 +26,27 @@ local BOX = "Interface\\Icons\\INV_Box_01"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local GREEN = ns.Progress and ns.Progress.GREEN or "|cff4cd95a"
 
--- Parchment ink (ns.INK) plus the journal's own few colours.
+-- Parchment ink (ns.INK) plus the journal's own few colours (synced when
+-- Page brightness switches between light and dark pages).
 local INK = ns.INK
-local INK_GREEN = { 0.10, 0.40, 0.08 }
-local INK_BOSS = { 0.55, 0.20, 0.02 }
-local INK_RARE = { 0.30, 0.30, 0.36 }
+local INK_GREEN = { 0.02, 0.30, 0.05 }
+local INK_BOSS = { 0.48, 0.14, 0.01 }
+local INK_RARE = { 0.20, 0.20, 0.28 }
 local BRASS = { 0.48, 0.34, 0.08 }
 local GOLD = { 0.78, 0.60, 0.17 }
+
+local function syncDungeonInk()
+  if ns.DarkPages and ns.DarkPages() then
+    INK_GREEN[1], INK_GREEN[2], INK_GREEN[3] = 0.25, 0.88, 0.32
+    INK_BOSS[1], INK_BOSS[2], INK_BOSS[3] = 1.00, 0.76, 0.30
+    INK_RARE[1], INK_RARE[2], INK_RARE[3] = 0.74, 0.78, 0.90
+  else
+    INK_GREEN[1], INK_GREEN[2], INK_GREEN[3] = 0.02, 0.30, 0.05
+    INK_BOSS[1], INK_BOSS[2], INK_BOSS[3] = 0.48, 0.14, 0.01
+    INK_RARE[1], INK_RARE[2], INK_RARE[3] = 0.20, 0.20, 0.28
+  end
+end
+syncDungeonInk()
 
 -- The game's journal art for the classic instances, tried in order; an
 -- instance without it gets a plain thumbnail.
@@ -177,13 +191,17 @@ end
 -- ---------------------------------------------------------------------------
 -- Small pieces in the journal's own style.
 
--- Text on parchment: dark ink, no shadow.
+local inkStrings = setmetatable({}, { __mode = "k" })
+local allChips = setmetatable({}, { __mode = "k" })
+
+-- Text on parchment: adaptive ink, no shadow.
 local function inkText(parent, font, col, size)
   local fs = parent:CreateFontString(nil, "OVERLAY", font ~= "MORPHEUS" and font or "GameFontNormal")
   if font == "MORPHEUS" then fs:SetFont(ns.MORPHEUS, size or 16, "") end
   fs:SetShadowOffset(0, 0)
   fs:SetTextColor(col[1], col[2], col[3])
   fs:SetJustifyH("LEFT")
+  inkStrings[fs] = col
   return fs
 end
 
@@ -195,11 +213,13 @@ local function Chip(parent, text, get, set, ink)
   b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   b.text:SetPoint("CENTER", 0, 0)
   b.text:SetText(ns.T(text))
+  if ink == nil and parent and parent.ink then ink = true end
   if ink then b.text:SetShadowOffset(0, 0) end
   b:SetSize(math.max(64, math.floor((b.text:GetStringWidth() or 50) + 22)), 20)
   function b:Paint()
     local on = get() and true or false
-    if ink then
+    local dark = ns.DarkPages and ns.DarkPages()
+    if ink and not dark then
       if on then
         self:SetBackdropColor(BRASS[1], BRASS[2], BRASS[3], 0.28)
         self:SetBackdropBorderColor(BRASS[1], BRASS[2], BRASS[3], 1)
@@ -215,10 +235,11 @@ local function Chip(parent, text, get, set, ink)
       self.text:SetTextColor(C.gold[1], C.gold[2], C.gold[3])
     else
       self:SetBackdropColor(0, 0, 0, 0.35)
-      self:SetBackdropBorderColor(0.33, 0.33, 0.33, 1)
-      self.text:SetTextColor(C.muted[1], C.muted[2], C.muted[3])
+      self:SetBackdropBorderColor(0.45, 0.38, 0.26, 0.85)
+      self.text:SetTextColor(INK.muted[1], INK.muted[2], INK.muted[3])
     end
   end
+  allChips[b] = true
   b:SetScript("OnClick", function()
     set(not get())
     b:Paint()
@@ -228,11 +249,22 @@ local function Chip(parent, text, get, set, ink)
   return b
 end
 
--- A scrolling list of custom rows (fixed height). make(list, i) builds a
+-- A scrolling list of custom rows (scaled height). make(list, i) builds a
 -- row, paint(row, item) fills it; list:SetItems(items).
-local function RowList(parent, rowH, make, paint)
+local function RowList(parent, baseRowH, make, paint)
   local f = CreateFrame("Frame", nil, parent)
   f.items, f.rows, f.offset = {}, {}, 0
+  local rowH = math.floor(baseRowH * (ns.TextScale and ns.TextScale() or 1) + 0.5)
+  local function scaleRowFonts(r)
+    if not ns.ScaleFont then return end
+    local sc = ns.TextScale()
+    if r.name then ns.ScaleFont(r.name, r.nameFontObj or GameFontHighlightSmall, sc) end
+    if r.sub then ns.ScaleFont(r.sub, GameFontDisableSmall, sc) end
+    if r.prog then ns.ScaleFont(r.prog, GameFontHighlightSmall, sc) end
+    if r.mark and r.mark.SetFont then ns.ScaleFont(r.mark, GameFontHighlightSmall, sc) end
+    if r.pct then ns.ScaleFont(r.pct, GameFontHighlightSmall, sc) end
+    if r.head then pcall(r.head.SetFont, r.head, ns.MORPHEUS, math.floor(14 * sc + 0.5), "") end
+  end
   local sb = ns.ScrollBar(f, function(v)
     if f.syncing then return end
     f.offset = math.floor(v + 0.5)
@@ -246,6 +278,8 @@ local function RowList(parent, rowH, make, paint)
     while #self.rows < visible do
       local i = #self.rows + 1
       local r = make(self, i)
+      r:SetHeight(rowH)
+      scaleRowFonts(r)
       r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
       r:SetPoint("TOPRIGHT", self, "TOPRIGHT", -20, -(i - 1) * rowH)
       self.rows[i] = r
@@ -269,6 +303,19 @@ local function RowList(parent, rowH, make, paint)
         r:Hide()
       end
     end
+  end
+  if ns.OnTextScale then
+    ns.OnTextScale(function(_, sc)
+      rowH = math.floor(baseRowH * sc + 0.5)
+      for i, r in ipairs(f.rows) do
+        r:SetHeight(rowH)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 0, -(i - 1) * rowH)
+        r:SetPoint("TOPRIGHT", f, "TOPRIGHT", -20, -(i - 1) * rowH)
+        scaleRowFonts(r)
+      end
+      f:Refresh()
+    end)
   end
   function f:SetItems(items)
     self.items = items or {}
@@ -323,6 +370,7 @@ local function dungeonRow(list, _)
   r.mark:SetSize(16, 16)
   r.mark:SetPoint("CENTER", r.tile, "CENTER")
   r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  r.nameFontObj = GameFontHighlight
   r.name:SetPoint("TOPLEFT", r.frame, "TOPRIGHT", 8, -1)
   r.name:SetPoint("RIGHT", r, "RIGHT", -38, 0)
   r.name:SetJustifyH("LEFT")
@@ -334,6 +382,9 @@ local function dungeonRow(list, _)
   r.sub:SetWordWrap(false)
   r.prog = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   r.prog:SetPoint("RIGHT", -6, 0)
+  r.name:SetShadowOffset(0, 0)
+  r.sub:SetShadowOffset(0, 0)
+  r.prog:SetShadowOffset(0, 0)
   -- An instance split into wings folds them under it (the game's +/- art, 16x16).
   r.fold = r:CreateTexture(nil, "OVERLAY")
   r.fold:SetSize(16, 16)
@@ -383,8 +434,10 @@ local function paintDungeon(r, it)
   local cur = D.current
   r.sel:SetShown(cur == d or (group and not group.open and cur and cur.wingOf == d) or false)
   r.fold:SetShown(group and true or false)
+  r.sub:SetTextColor(INK.muted[1], INK.muted[2], INK.muted[3])
   if group then
     r.fold:SetTexture(group.open and "Interface\\Buttons\\UI-MinusButton-Up" or "Interface\\Buttons\\UI-PlusButton-Up")
+    r.name:SetTextColor(INK.header[1], INK.header[2], INK.header[3])
     r.name:SetText(d.name)
     local bits = { #group.wings .. " " .. ns.T("wings") }
     local lv = levelText(group)
@@ -394,6 +447,7 @@ local function paintDungeon(r, it)
     return
   end
   -- A wing shows its own name first: "Library", "Scarlet Monastery · 29-39".
+  r.name:SetTextColor(INK.text[1], INK.text[2], INK.text[3])
   r.name:SetText(d.wing or d.name)
   local bits = {}
   if d.custom then bits[#bits + 1] = ns.T("New") end
@@ -402,7 +456,8 @@ local function paintDungeon(r, it)
   if lv then bits[#bits + 1] = lv end
   r.sub:SetText(table.concat(bits, "  ·  "))
   local s = ns.Data:SavedProgress(d)
-  r.prog:SetText(s and (GREEN .. s.done .. "/" .. s.total .. "|r") or "")
+  local prog = s and (GREEN .. s.done .. "/" .. s.total .. "|r") or ""
+  r.prog:SetText(ns.InkCodes and ns.InkCodes(prog) or prog)
 end
 
 -- Folding: ns.db.djOpen[instance key] = true while its wings are shown.
@@ -1292,16 +1347,16 @@ function D:Build(content)
   self.bossList = RowList(bp, 40, bossRow, paintBoss)
   self.bossList:SetPoint("TOPLEFT", 0, 0)
   self.bossList:SetPoint("BOTTOMLEFT", 0, 0)
-  self.bossList:SetWidth(206)
+  self.bossList:SetWidth(172)
 
   local col = CreateFrame("Frame", nil, bp)
   col:SetPoint("TOPLEFT", self.bossList, "TOPRIGHT", 4, 0)
   col:SetPoint("BOTTOMLEFT", self.bossList, "BOTTOMRIGHT", 4, 0)
-  col:SetWidth(170)
+  col:SetWidth(146)
   bp.model = BossModel(col)
   bp.model:SetPoint("TOPLEFT", 0, 0)
   bp.model:SetPoint("TOPRIGHT", 0, 0)
-  bp.model:SetHeight(196)
+  bp.model:SetHeight(184)
   bp.name = inkText(col, "MORPHEUS", INK_BOSS, 17)
   bp.name:SetPoint("TOPLEFT", bp.model, "BOTTOMLEFT", 2, -8)
   bp.name:SetPoint("RIGHT", col, "RIGHT", 0, 0)
@@ -1317,7 +1372,7 @@ function D:Build(content)
   bp.npcBtn:SetPoint("TOPLEFT", bp.info, "BOTTOMLEFT", -2, -10)
 
   local lootCol = CreateFrame("Frame", nil, bp)
-  lootCol:SetPoint("TOPLEFT", col, "TOPRIGHT", 14, 0)
+  lootCol:SetPoint("TOPLEFT", col, "TOPRIGHT", 10, 0)
   lootCol:SetPoint("BOTTOMRIGHT", bp, "BOTTOMRIGHT", 0, 0)
   local lh = inkText(lootCol, "MORPHEUS", INK.header, 16)
   lh:SetPoint("TOPLEFT", 2, -2)
@@ -1363,6 +1418,17 @@ function D:Reload()
     ns.Data:AttachAtlasLoot()
     self:BuildTree()
   end
+end
+
+if ns.OnPageTheme then
+  ns.OnPageTheme(function()
+    syncDungeonInk()
+    for fs, col in pairs(inkStrings) do fs:SetTextColor(col[1], col[2], col[3]) end
+    for c in pairs(allChips) do c:Paint() end
+    if D.list then D.list:Refresh() end
+    if D.bossList then D.bossList:Refresh() end
+    if D.bossPage and D.bossPage.loot then D.bossPage.loot:Refresh() end
+  end)
 end
 
 ns.Window:RegisterTab("dungeons", "Dungeons", function(content)

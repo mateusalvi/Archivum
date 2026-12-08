@@ -1291,7 +1291,7 @@ function Data:AtlasLoot()
   local idb = AL.ItemDB
   if not idb.Storage[AL_MODULE] then
     -- AtlasLoot's own loader waits out combat; so do we (no cache).
-    if InCombatLockdown and InCombatLockdown() then return nil end
+    if ns.CombatPaused() then return nil end
     if type(AL.Loader) == "table" and AL.Loader.LoadModule then pcall(AL.Loader.LoadModule, AL.Loader, AL_MODULE) end
     if not idb.Storage[AL_MODULE] and C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn, AL_MODULE) end
   end
@@ -1504,6 +1504,69 @@ function Data:ZoneContents(ui)
   return self.zoneContents[ui] or { quests = {}, npcs = {}, objects = {} }
 end
 
+-- Fishing loot per uiMapId from ForeverDB `fish`: { { id = itemId, chance = n }, ... }.
+function Data:ZoneFish(ui)
+  if not self.zoneFish then
+    local by = {}
+    self.zoneFish = by
+    local fish = self:Table("fish")
+    if fish then
+      self:ZoneList()
+      local areas = self:Table("area")
+      local zoneByUi = {}
+      for _, z in ipairs(self.zones or {}) do zoneByUi[z.ui] = z.ui end
+      local function resolveUi(areaId)
+        local z = tonumber(areaId)
+        if not z or z <= 0 then return nil end
+        for _ = 1, 6 do
+          local zone = self.zoneByArea[z]
+          if zone then return zone.ui end
+          local a = areas and row(areas, z)
+          z = type(a) == "table" and tonumber(a[3]) or nil
+          if not z or z <= 0 then break end
+        end
+        return zoneByUi[tonumber(areaId)]
+      end
+      local seen = {}
+      for k, v in pairs(fish) do
+        local zui = resolveUi(k)
+        if zui and type(v) == "table" then
+          by[zui] = by[zui] or {}
+          seen[zui] = seen[zui] or {}
+          local list, map = by[zui], seen[zui]
+          local function push(item, ch)
+            item = tonumber(item)
+            if not item or item <= 0 then return end
+            ch = type(ch) == "number" and ch or 0
+            local prev = map[item]
+            if prev then
+              if ch > prev.chance then prev.chance = ch end
+            else
+              local entry = { id = item, chance = ch }
+              map[item] = entry
+              list[#list + 1] = entry
+            end
+          end
+          if type(v[1]) == "table" then
+            for _, e in ipairs(v) do push(e[1] or e.id, e[2] or e.chance) end
+          elseif type(v[2]) == "number" and (#v % 2 == 0) then
+            for i = 1, #v - 1, 2 do push(v[i], v[i + 1]) end
+          else
+            for _, item in ipairs(v) do push(item, 0) end
+          end
+        end
+      end
+      for _, list in pairs(by) do
+        table.sort(list, function(a, b)
+          if a.chance ~= b.chance then return a.chance > b.chance end
+          return self:Name("item", a.id) < self:Name("item", b.id)
+        end)
+      end
+    end
+  end
+  return self.zoneFish[ui] or {}
+end
+
 
 -- 0.13: a zone's level range, lo, hi (nil when unknown). The client knows
 -- none for Forever's maps (C_Map.GetMapLevels), so it comes from the zone's
@@ -1671,7 +1734,7 @@ function Data:FactionRewards()
   local idb = type(AL) == "table" and AL.ItemDB
   if not (ns.db and ns.db.atlasLoot == false) and type(idb) == "table" and type(idb.Storage) == "table" then
     if not idb.Storage[AL_FACTIONS] then
-      if InCombatLockdown and InCombatLockdown() then
+      if ns.CombatPaused() then
         complete = false
       else
         if type(AL.Loader) == "table" and AL.Loader.LoadModule then pcall(AL.Loader.LoadModule, AL.Loader, AL_FACTIONS) end
@@ -1970,7 +2033,7 @@ function Data:StartRepScan()
   end
   local function step()
     if self.token ~= token then return end
-    if InCombatLockdown and InCombatLockdown() then return C_Timer.After(2, step) end
+    if ns.CombatPaused() then return C_Timer.After(2, step) end
     local n = 0
     while n < 24 and i < #todo do
       i = i + 1
@@ -2045,7 +2108,7 @@ function Data:StartPreload()
       st.running = false
       return
     end
-    if InCombatLockdown and InCombatLockdown() then return C_Timer.After(3, step) end
+    if ns.CombatPaused() then return C_Timer.After(3, step) end
     local asked = 0
     -- Cached items cost nothing: skip through them, ask for the rest.
     while asked < PRELOAD_BATCH and i < #ids do
@@ -2152,7 +2215,7 @@ function Data:WarmUp(onChange)
       self.warm = nil
       return
     end
-    if InCombatLockdown and InCombatLockdown() then return C_Timer.After(1, run) end
+    if ns.CombatPaused() then return C_Timer.After(1, run) end
     st.step = st.step + 1
     local s = steps[st.step]
     if not s then return finish() end

@@ -161,11 +161,11 @@ function ns.EntryHeader(body, d)
     R:ClearAllPoints()
     L:SetWordWrap(wrap)
     if L.SetMaxLines then L:SetMaxLines(wrap and 2 or 1) end
-    L:SetText(l[1])
+    L:SetText(d.ink and ns.InkCodes(l[1]) or l[1])
     paint(L, l[2])
     L:SetPoint("TOPLEFT", col, "TOPLEFT", 0, -y)
     if l[3] and l[3] ~= "" then
-      R:SetText(l[3])
+      R:SetText(d.ink and ns.InkCodes(l[3]) or l[3])
       paint(R, l[4])
       R:SetPoint("TOPRIGHT", col, "TOPRIGHT", 0, -y)
       R:Show()
@@ -238,6 +238,8 @@ function ns.EntryHeader(body, d)
   -- e: kind, id, name, color, icon, portrait (npc id), you, extra (lines), foot.
   function h:SetEntry(e)
     self.kind, self.id, self.extra, self.tries = e.kind, e.id, e.extra, 0
+    self.nameColor = e.color
+    self.rawYou = e.you or ""
     self.note = ns.Data.ForeverNote and ns.Data:ForeverNote(e.kind, e.id) or nil
     d.icon:SetTexture(e.icon or QUESTION)
     d.portrait:Set(e.portrait)
@@ -251,11 +253,27 @@ function ns.EntryHeader(body, d)
       d.name:SetPoint("RIGHT", d.repBar, "LEFT", -10, 0)
     else
       d.repBar:SetRep(nil)
-      d.you:SetText(e.you or "")
+      if d.ink then
+        d.you:SetShadowOffset(0, 0)
+        d.you:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+      end
+      d.you:SetText(d.ink and ns.InkCodes(self.rawYou) or self.rawYou)
       d.name:SetPoint("RIGHT", d.you, "LEFT", -10, 0)
     end
     d.foot:SetText(e.foot or "")
     self:Refresh()
+  end
+
+  if d.ink and ns.OnPageTheme then
+    ns.OnPageTheme(function()
+      d.foot:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+      d.you:SetTextColor(ns.INK.muted[1], ns.INK.muted[2], ns.INK.muted[3])
+      if h.rawYou then d.you:SetText(ns.InkCodes(h.rawYou)) end
+      if h.kind then
+        ns.PaintName(d, h.nameColor)
+        if h.lines then h:Layout() end
+      end
+    end)
   end
 
   h:RegisterEvent("GET_ITEM_INFO_RECEIVED")
