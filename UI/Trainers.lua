@@ -20,9 +20,10 @@ local WEAPONS = {
 -- zone -> trainer rows under parent; match(name) filters by the search.
 local function byZone(parent, npcs, keyTail, right, match)
   local zones = {}
+  local showAll = ns.db and ns.db.showAll
   for _, npc in ipairs(npcs) do
     local name = ns.Data:Name("npc", npc)
-    if match(name) then
+    if match(name) and (showAll or not ns.Data:IsUnobtainable("npc", npc, name)) then
       local zname, zmap = ns.Data:NpcZone(npc)
       local zk = zname .. " (" .. zmap .. ")"
       local z = zones[zk]

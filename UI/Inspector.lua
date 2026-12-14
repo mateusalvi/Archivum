@@ -119,22 +119,7 @@ end
 
 -- Long text as rows of about width characters (list rows don't wrap).
 local function textRows(out, s, width)
-  width = width or 84
-  for para in (s .. "\n"):gmatch("(.-)\n") do
-    local line = ""
-    for word in para:gmatch("%S+") do
-      if #line + #word + 1 > width and line ~= "" then
-        out[#out + 1] = line
-        line = word
-      else
-        line = (line == "") and word or (line .. " " .. word)
-      end
-    end
-    out[#out + 1] = line
-  end
-  -- No trailing empty rows.
-  while #out > 0 and out[#out] == "" do out[#out] = nil end
-  return out
+  return ns.TextRows(out, s, width)
 end
 
 -- Redraw whatever is showing a page (after the quest text library loads).
@@ -253,10 +238,16 @@ local function describe(kind, id, header)
         foot[#foot + 1] = ns.T("can't be sold")
       end
     end
+    local dbBuy, dbSell = ns.Data:ItemPrice(id)
+    if not sellText and dbSell then
+      sellText = (GetCoinTextureString and GetCoinTextureString(dbSell)) or (ns.Data.Money(dbSell) or tostring(dbSell))
+      foot[#foot + 1] = ns.T("sells for") .. " " .. sellText
+    end
     info.foot = table.concat(foot, "  ·  ")
     -- With the tooltip header (the tabs' panes) the details are all on it.
     if not header then
       local rows = { "Quality: " .. det.qualityName }
+      if ns.Data:IsToy(id) then rows[#rows + 1] = ns.T("Toy") end
       if item and item.itemLevel > 0 then rows[#rows + 1] = "Item level: " .. item.itemLevel end
       if item and item.level > 0 then rows[#rows + 1] = "Required level: " .. item.level end
       if det.slot then rows[#rows + 1] = "Slot: " .. det.slot end
@@ -265,6 +256,10 @@ local function describe(kind, id, header)
           .. " " .. item.skillRank
       end
       if mine then rows[#rows + 1] = "You: " .. mine end
+      if dbBuy then
+        local buyText = (GetCoinTextureString and GetCoinTextureString(dbBuy)) or (ns.Data.Money(dbBuy) or tostring(dbBuy))
+        rows[#rows + 1] = ns.T("Buy price:") .. " " .. buyText
+      end
       if sellText then rows[#rows + 1] = "Sells to vendors for: " .. sellText end
       rows[#rows + 1] = "Item ID: " .. id
       detailRows(nodes, "DETAILS", rows)
@@ -293,10 +288,35 @@ local function describe(kind, id, header)
     if #src.objects > 0 then
       section(nodes, "FOUND IN", "object", src.objects, "objects", function(o) return src.objectChance[o] end)
     end
-    if #src.containers > 0 then section(nodes, "INSIDE CONTAINERS", "item", src.containers, "containers") end
+    if #src.contains > 0 then
+      section(nodes, "CONTAINS", "item", src.contains, "contains", function(it) return src.containChance and src.containChance[it] end)
+    end
+    if #src.containers > 0 then
+      section(nodes, "INSIDE CONTAINERS", "item", src.containers, "containers", function(c) return src.containerChance and src.containerChance[c] end)
+    end
     section(nodes, "REWARD FROM", "quest", src.reward, "reward")
-    section(nodes, "SOLD BY", "npc", src.sold, "sold")
+    section(nodes, "SOLD BY", "npc", src.sold, "sold", function(npc)
+      local vl = ns.Data:VendorLimit(npc, id)
+      return vl and string.format(ns.T("Limit: %d"), vl.stock) or nil
+    end)
     -- 0.12: the recipes that make it, and the ones it goes into.
+    local dis = ns.Data:ItemDisenchant(id)
+    if #dis > 0 then
+      local dkids = {}
+      for _, e in ipairs(dis) do
+        local mat = ns.Data:Item(e.id)
+        local amt = (e.max > e.min) and (e.min .. "-" .. e.max) or (e.min > 1 and tostring(e.min) or nil)
+        local pct = e.chance > 0 and percent(e.chance) or nil
+        dkids[#dkids + 1] = {
+          key = "item:" .. e.id .. "@dis", kind = "item", id = e.id, link = { kind = "item", id = e.id },
+          label = ns.Data:Name("item", e.id) .. (amt and ("  x" .. amt) or ""),
+          icon = mat and mat.icon or UNKNOWN_ICON,
+          color = mat and ns.Quality[mat.quality] or C.text,
+          right = pct, chance = e.chance > 0 and e.chance or nil,
+        }
+      end
+      group(nodes, "DISENCHANTS INTO", "idis", dkids, #dkids)
+    end
     local ri = ns.Data:RecipeIndex()
     if ri then
       local made, used = ri.byOutput[id] or {}, ri.byReagent[id] or {}
@@ -351,6 +371,24 @@ local function describe(kind, id, header)
         nodes[#nodes].children[1].right = #s.items .. " " .. ns.T("pieces")
       end
     end
+    local pet = ns.Data:PetInfo(id)
+    if pet then
+      local prows = {}
+      if pet.petType then prows[#prows + 1] = ns.T("Type:") .. " " .. ns.T(pet.petType) end
+      local PJ = _G.C_PetJournal
+      if PJ and PJ.GetNumCollectedInfo then
+        local okC, nHad, nLim = pcall(PJ.GetNumCollectedInfo, pet.species)
+        if okC and type(nHad) == "number" then
+          prows[#prows + 1] = ns.T("Collected:") .. " " .. nHad .. (nLim and nLim > 0 and (" / " .. nLim) or "")
+        end
+      end
+      prows[#prows + 1] = ns.T("Species:") .. " " .. pet.species
+      if pet.creature and pet.creature > 0 then
+        prows[#prows + 1] = { label = ns.T("Creature:") .. " " .. ns.Data:Name("npc", pet.creature),
+                              link = { kind = "npc", id = pet.creature } }
+      end
+      detailRows(nodes, "COMPANION", prows, "ipet")
+    end
     -- 0.15.1: the spell it casts (potions, trinkets, devices), from the game.
     -- Recipes are left out: CREATES / LEARNED FROM already cover them.
     local sp = not (item and item.classId == 9) and ns.ItemSpell(id)
@@ -390,6 +428,14 @@ local function describe(kind, id, header)
       end
       local rows = { "Quest level: " .. q.level, "Starts at level: " .. q.minLevel,
                      zoneRow("Zone: ", q.zoneName, " (" .. q.mapName .. ")") }
+      if q.dungeon then
+        for _, dg in ipairs(ns.Data:Dungeons()) do
+          if dg.dngName == q.dungeon or dg.name == q.dungeon then
+            rows[#rows + 1] = { label = (dg.raid and "Raid: " or "Dungeon: ") .. dg.name, link = { kind = "dungeon", id = dg.key } }
+            break
+          end
+        end
+      end
       if qq and qq.maxLevel and qq.maxLevel > 0 then rows[#rows + 1] = "Not available after level: " .. qq.maxLevel end
       if #det.races > 0 then rows[#rows + 1] = "Races: " .. table.concat(det.races, ", ") end
       if #det.classes > 0 then rows[#rows + 1] = "Classes: " .. table.concat(det.classes, ", ") end
@@ -398,6 +444,8 @@ local function describe(kind, id, header)
           .. (qq.skill.value > 0 and (" " .. qq.skill.value) or "")
       end
       if qq and qq.repeatable then rows[#rows + 1] = "Repeatable" end
+      if det.flags and det.flags.weekly then rows[#rows + 1] = ns.T("Weekly quest") end
+      if det.flags and det.flags.gone then rows[#rows + 1] = ns.T("Removed from the game") end
       rows[#rows + 1] = ns.T("You") .. ": " .. ns.Progress.QuestStateText(qstate)
       if not header then rows[#rows + 1] = "Quest ID: " .. id end
       detailRows(nodes, "DETAILS", rows)
@@ -422,7 +470,8 @@ local function describe(kind, id, header)
         detailRows(nodes, "ON COMPLETION", textRows({}, qt.completion), "qcomplete")
       end
       section(nodes, "QUEST GIVER", "npc", q.giver, "giver")
-      if qq and #qq.startObjects > 0 then section(nodes, "STARTS FROM OBJECT", "object", qq.startObjects, "gobj") end
+      local startObjs = ns.Questie.Union(q.startObjects or {}, qq and qq.startObjects or {})
+      if #startObjs > 0 then section(nodes, "STARTS FROM OBJECT", "object", startObjs, "gobj") end
       if qq and #qq.startItems > 0 then section(nodes, "STARTS FROM ITEM", "item", qq.startItems, "gitem") end
       section(nodes, "TURN IN", "npc", q.ender, "ender")
       if qq and #qq.endObjects > 0 then section(nodes, "TURN IN AT OBJECT", "object", qq.endObjects, "eobj") end
@@ -431,19 +480,38 @@ local function describe(kind, id, header)
       if #det.objects > 0 then section(nodes, "USE OBJECT", "object", det.objects, "useobj") end
 
       local chain = {}
+      local function chainRight(qid)
+        local st = ns.Progress.QuestState(qid)
+        if st == "done" then return ns.Progress.GREEN .. ns.T("Done") .. "|r" end
+        if st == "active" then return "|cffffd200" .. ns.T("In log") .. "|r" end
+        return nil
+      end
       local function qlink(prefix, qid, tag)
         chain[#chain + 1] = { key = "quest:" .. qid .. "@" .. tag, label = prefix .. ns.Data:Name("quest", qid),
                               link = { kind = "quest", id = qid }, color = C.link, icon = QUEST_ICON,
-                              right = ns.Progress.QuestDone(qid) and (ns.Progress.GREEN .. "Done|r") or nil }
+                              right = chainRight(qid) }
       end
-      if q.prev then qlink("Before: ", q.prev, "prev") end
+      local fullChain = ns.Data:QuestChain(id)
+      if #fullChain > 1 then
+        for i, qid in ipairs(fullChain) do
+          local label = i .. ". " .. ns.Data:Name("quest", qid)
+          if qid == id then
+            chain[#chain + 1] = { key = "quest:" .. qid .. "@cur", label = label, color = C.gold, icon = QUEST_ICON,
+                                  right = chainRight(qid) or ("|cffffd200" .. ns.T("Current") .. "|r") }
+          else
+            chain[#chain + 1] = { key = "quest:" .. qid .. "@step" .. i, label = label,
+                                  link = { kind = "quest", id = qid }, color = C.link, icon = QUEST_ICON,
+                                  right = chainRight(qid) }
+          end
+        end
+      end
       for _, pid in ipairs(det.preGroup) do qlink("Also required: ", pid, "pre") end
-      if q.next then qlink("After: ", q.next, "next") end
       if qq then
         for _, b in ipairs(qq.breadcrumbs) do qlink("Breadcrumb from: ", b, "crumb" .. b) end
         if qq.breadcrumbFor then qlink("Leads to: ", qq.breadcrumbFor, "leads") end
         for _, x in ipairs(qq.exclusive) do qlink("Cannot do with: ", x, "excl" .. x) end
       end
+      if det.flags and det.flags.replacedBy then qlink("Replaced by: ", det.flags.replacedBy, "repl") end
       local links = #chain
       if links == 0 then chain[1] = { muted = true, label = "Not part of a chain" } end
       group(nodes, "CHAIN", "chain", chain, links)
@@ -452,11 +520,9 @@ local function describe(kind, id, header)
       if det.xp > 0 then pay[#pay + 1] = "Experience: " .. det.xp end
       local money = ns.Data.Money(det.money)
       if money then pay[#pay + 1] = "Money: " .. money end
-      if qq then
-        for _, r in ipairs(qq.rep) do
-          pay[#pay + 1] = { label = "Reputation: " .. (r.value > 0 and "+" or "") .. r.value .. " "
-            .. ns.Questie.FactionName(r.faction), link = { kind = "faction", id = r.faction } }
-        end
+      for _, r in ipairs(det.rep or {}) do
+        pay[#pay + 1] = { label = "Reputation: " .. (r.value > 0 and "+" or "") .. r.value .. " "
+          .. ns.Data:FactionName(r.faction), link = { kind = "faction", id = r.faction } }
       end
       detailRows(nodes, "REWARD: XP AND MONEY", pay, "pay")
       local function ids(list) local o = {} for _, e in ipairs(list) do o[#o + 1] = e.id end return o end
@@ -474,6 +540,7 @@ local function describe(kind, id, header)
     if n then
       local bits = { "NPC" }
       if type(n.subtitle) == "string" and n.subtitle ~= "" then bits[#bits + 1] = n.subtitle end
+      if n.npcType then bits[#bits + 1] = n.npcType end
       if n.minLevel > 0 then
         bits[#bits + 1] = (n.maxLevel > n.minLevel) and ("Level " .. n.minLevel .. "-" .. n.maxLevel)
           or ("Level " .. n.minLevel)
@@ -484,9 +551,11 @@ local function describe(kind, id, header)
       if n.minLevel > 0 then
         rows[#rows + 1] = "Level: " .. ((n.maxLevel > n.minLevel) and (n.minLevel .. "-" .. n.maxLevel) or n.minLevel)
       end
+      if n.npcType then rows[#rows + 1] = ns.T("Type:") .. " " .. n.npcType end
       if n.rank ~= "" then rows[#rows + 1] = "Classification: " .. n.rank end
       rows[#rows + 1] = (n.questie and "Friendly to: " or "Faction: ") .. n.faction
       if #n.services > 0 then rows[#rows + 1] = "Services: " .. table.concat(n.services, ", ") end
+      if #n.events > 0 then rows[#rows + 1] = ns.T("Event:") .. " " .. table.concat(n.events, ", ") end
       rows[#rows + 1] = zoneRow("Location: ", n.zoneName, " (" .. n.mapName .. ")")
       -- 0.12: inside an instance, a link to its Dungeons page.
       for _, dg in ipairs(ns.Data:Dungeons()) do
@@ -500,7 +569,12 @@ local function describe(kind, id, header)
       section(nodes, "STARTS QUESTS", "quest", n.starts, "starts")
       section(nodes, "ENDS QUESTS", "quest", n.ends, "ends")
       section(nodes, "DROPS", "item", n.drops, "drops", function(item) return ns.Data:DropChance(item, id) end)
-      if #n.sells > 0 then section(nodes, "SELLS", "item", n.sells, "sells") end
+      if #n.sells > 0 then
+        section(nodes, "SELLS", "item", n.sells, "sells", function(item)
+          local vl = ns.Data:VendorLimit(id, item)
+          return vl and string.format(ns.T("Limit: %d"), vl.stock) or nil
+        end)
+      end
       -- 0.12: a quartermaster links the faction whose rewards it sells.
       local qf = ns.Data:FactionRewards().vendor[id]
       if qf then
@@ -534,9 +608,11 @@ local function describe(kind, id, header)
       end
       -- 0.12: a profession trainer lists that profession's trainer recipes
       -- (ForeverDB knows which profession a trainer teaches, not their rank cap).
+      local profTrainer = false
       for skill, list in pairs(ns.Data:ProfessionTrainers()) do
         for _, npc in ipairs(list) do
           if npc == id then
+            profTrainer = true
             local spells = {}
             for _, r in ipairs(ns.Data:RecipeSpells()[skill] or {}) do spells[#spells + 1] = r.id end
             if #spells > 0 then
@@ -546,6 +622,43 @@ local function describe(kind, id, header)
             break
           end
         end
+      end
+      if not tc and not profTrainer then
+        local tspells = ns.Data:TrainerSpells(id)
+        if tspells and #tspells > 0 then
+          local tkids = {}
+          for i, sp in ipairs(tspells) do
+            if i > 200 then break end
+            local rightBits = {}
+            if sp.reqLevel > 0 then rightBits[#rightBits + 1] = ns.T("level") .. " " .. sp.reqLevel end
+            if sp.cost > 0 then rightBits[#rightBits + 1] = ns.Data.Money(sp.cost) or "" end
+            local sid = sp.learn or sp.id
+            tkids[#tkids + 1] = {
+              key = "spell:" .. sid .. "@ttrn", kind = "spell", spell = sid,
+              link = { kind = "spell", id = sid },
+              label = sp.name or ns.Data.SpellName(sid),
+              color = C.link, icon = ns.Data.SpellIcon(sid),
+              right = #rightBits > 0 and table.concat(rightBits, "  ") or nil,
+            }
+          end
+          group(nodes, "TEACHES", "ttrn", tkids, #tspells)
+        end
+      end
+      local nspells = ns.Data:NpcSpells(id)
+      if #nspells > 0 then
+        local skids = {}
+        for i, sp in ipairs(nspells) do
+          if i > 100 then break end
+          local rk = ns.Data.SpellRank and ns.Data.SpellRank(sp.id)
+          skids[#skids + 1] = {
+            key = "spell:" .. sp.id .. "@nab", kind = "spell", spell = sp.id,
+            link = { kind = "spell", id = sp.id },
+            label = sp.name, color = C.link,
+            icon = sp.icon or UNKNOWN_ICON,
+            right = rk,
+          }
+        end
+        group(nodes, "ABILITIES", "nab", skids, #nspells)
       end
     else
       nodes[#nodes + 1] = { key = "e:none", muted = true, label = "No data for this NPC" }
@@ -568,6 +681,8 @@ local function describe(kind, id, header)
         rows[#rows + 1] = zoneRow("Found in: ", z.name, " (" .. z.map .. ")" .. (z.n > 1 and ("  x" .. z.n) or ""))
       end
       if #o.zones == 0 then rows[#rows + 1] = "Location: unknown" end
+      if o.focus then rows[#rows + 1] = ns.T("Focus:") .. " " .. o.focus end
+      if o.lock then rows[#rows + 1] = string.format(ns.T("Requires Lockpicking %d"), o.lock) end
       if not header then rows[#rows + 1] = "Object ID: " .. id end
       detailRows(nodes, "DETAILS", rows)
       section(nodes, "CONTAINS", "item", o.drops, "contains", function(item) return o.dropChance[item] end)
@@ -712,7 +827,13 @@ local function describe(kind, id, header)
     rows[#rows + 1] = "Quests that give reputation: " .. #list
     rows[#rows + 1] = "Reputation from quests: " .. total .. "  (you have earned " .. done .. " of it)"
     if not header then rows[#rows + 1] = "Faction ID: " .. id end
+    local fi = ns.Data:FactionInfo(id)
+    if fi and fi.side then
+      local sideName = (fi.side == "a" and "Alliance") or (fi.side == "h" and "Horde") or "Neutral"
+      rows[#rows + 1] = ns.T("Side:") .. " " .. ns.T(sideName)
+    end
     detailRows(nodes, "DETAILS", rows)
+    if fi and fi.desc then detailRows(nodes, "DESCRIPTION", textRows({}, fi.desc), "fdesc") end
     local kids = {}
     for i, r in ipairs(list) do
       if i > 300 then
@@ -753,6 +874,13 @@ local function describe(kind, id, header)
     end
     if #rew > 0 then group(nodes, "REPUTATION REWARDS", "frewards", rew, #rew) end
     if fr and #fr.vendors > 0 then section(nodes, "QUARTERMASTERS", "npc", fr.vendors, "fvendors", nil, 100) end
+    local frep = ns.Data:FactionRepSources(id)
+    if #frep.items > 0 then
+      local ritems = {}
+      for _, e in ipairs(frep.items) do ritems[#ritems + 1] = e.id end
+      section(nodes, "REPUTATION ITEMS", "item", ritems, "frepitems", nil, 100)
+    end
+    if #frep.kills > 0 then section(nodes, "REPUTATION FROM KILLS", "npc", frep.kills, "frepkills", nil, 100) end
     if scanning.running then
       -- Stays on Overview while the background read runs.
       detailRows(nodes, "VENDOR ITEMS", { string.format(ns.T("Reading vendor items for reputation rewards: %d of %d"),

@@ -173,9 +173,13 @@ local function newPin(parent)
     if not p then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(p.m.name, p.m.color[1], p.m.color[2], p.m.color[3])
-    if p.m.label ~= "" then GameTooltip:AddLine(p.m.label, 1, 1, 1) end
-    if self.u then GameTooltip:AddLine(string.format("%.1f, %.1f", self.u * 100, self.v * 100), 0.64, 0.60, 0.52) end
-    if p.m.kind ~= "entrance" then GameTooltip:AddLine("Click to inspect", 0.64, 0.60, 0.52) end
+    if p.m.label ~= "" then GameTooltip:AddLine(ns.T(p.m.label), 1, 1, 1) end
+    if self.u then
+      local sub = self.ui and ns.Data and ns.Data.SubZoneAt and ns.Data:SubZoneAt(self.ui, self.u, self.v)
+      local coords = string.format("%.1f, %.1f", self.u * 100, self.v * 100)
+      GameTooltip:AddLine(sub and (sub .. "  (" .. coords .. ")") or coords, 0.64, 0.60, 0.52)
+    end
+    if p.m.kind ~= "entrance" then GameTooltip:AddLine(ns.T("Click to inspect"), 0.64, 0.60, 0.52) end
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -247,15 +251,19 @@ end
 local spotUV -- below
 
 -- Puts the spots of set that are on uiMap ui on map (w x h), reusing pins;
--- hides the rest. roles (optional) collects the roles shown. Returns how
--- many are shown.
-local function placePins(pins, map, set, ui, w, h, size, roles)
+-- hides the rest. roles (optional) counts every role present on this map;
+-- hiddenRoles (optional) omits toggled-off role labels. Returns shown count.
+local function placePins(pins, map, set, ui, w, h, size, roles, hiddenRoles)
   local shown, npcs = {}, 0
   for _, p in ipairs(set.points) do
     local u, v = spotUV(p, ui)
     if u then
-      shown[#shown + 1] = { p, u, v }
-      if p.m.kind == "npc" then npcs = npcs + 1 end
+      local rl = p.m.label ~= "" and p.m.label or p.m.name
+      if roles then roles[rl] = (roles[rl] or 0) + 1 end
+      if not (hiddenRoles and hiddenRoles[rl]) then
+        shown[#shown + 1] = { p, u, v }
+        if p.m.kind == "npc" then npcs = npcs + 1 end
+      end
     end
   end
   local portraits = npcs <= MAX_PORTRAITS
@@ -266,14 +274,13 @@ local function placePins(pins, map, set, ui, w, h, size, roles)
       pin = newPin(map)
       pins[n] = pin
     end
-    pin.p, pin.u, pin.v = p, u, v
+    pin.p, pin.ui, pin.u, pin.v = p, ui, u, v
     sizePin(pin, size)
     pinIcon(pin, p.m, portraits)
     pin:ClearAllPoints()
     pin:SetPoint("CENTER", map, "TOPLEFT", u * w, -v * h)
     pin:SetFrameLevel(map:GetFrameLevel() + 5)
     pin:Show()
-    if roles then roles[p.m.label ~= "" and p.m.label or p.m.name] = true end
   end
   for n = #shown + 1, #pins do pins[n]:Hide() end
   return #shown
@@ -349,9 +356,10 @@ function M:BuildWindow()
 
   f.legend = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   f.legend:SetPoint("BOTTOMLEFT", 16, 12)
+  f.roleChips = {}
   f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   f.hint:SetPoint("BOTTOMRIGHT", -16, 12)
-  f.hint:SetText("Hover a spot for what it is  ·  click it to inspect")
+  f.hint:SetText(ns.T("Hover a spot for what it is  ·  click it to inspect"))
   f:Hide()
   self.win = f
   self.mapPins = {}
@@ -480,7 +488,7 @@ function M:DrawPins()
   if not (set and ui) then return end
   local w, h = self:DrawArt(ui)
   local roles = {}
-  local n = placePins(self.mapPins, f.map, set, ui, w, h, PIN_SIZE_MAP, roles)
+  local n = placePins(self.mapPins, f.map, set, ui, w, h, PIN_SIZE_MAP, roles, self.hiddenRoles)
   -- You, when you are on this map (reading the game's position only).
   if C_Map and C_Map.GetPlayerMapPosition then
     local ok, pos = pcall(C_Map.GetPlayerMapPosition, ui, "player")
@@ -493,14 +501,49 @@ function M:DrawPins()
       end
     end
   end
-  local parts = {}
-  -- What the spots are (pins no longer have a colour per role: hover one).
-  for label in pairs(roles) do parts[#parts + 1] = label end
-  table.sort(parts)
-  if f.you:IsShown() then parts[#parts + 1] = "|cffffffffYou (arrow)|r" end
-  f.legend:SetText(table.concat(parts, "    "))
+  local roleList = {}
+  for label in pairs(roles) do roleList[#roleList + 1] = label end
+  table.sort(roleList)
+  for _, c in ipairs(f.roleChips or {}) do c:Hide() end
+  if #roleList >= 2 then
+    f.legend:SetText("")
+    local rx = 14
+    for i, label in ipairs(roleList) do
+      local chip = f.roleChips[i]
+      if not chip then
+        chip = CreateFrame("Button", nil, f)
+        chip:SetHeight(20)
+        chip.text = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        chip.text:SetPoint("CENTER")
+        local hl = chip:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 0.82, 0, 0.14)
+        f.roleChips[i] = chip
+      end
+      local off = self.hiddenRoles and self.hiddenRoles[label]
+      local txt = (off and "|cff707070" or "|cffffd200") .. ns.T(label) .. " (" .. roles[label] .. ")|r"
+      chip.text:SetText(txt)
+      local cw = math.max(48, math.ceil((chip.text:GetStringWidth() or 40) + 12))
+      chip:SetWidth(cw)
+      chip:ClearAllPoints()
+      chip:SetPoint("BOTTOMLEFT", rx, 8)
+      chip:SetScript("OnClick", function()
+        self.hiddenRoles = self.hiddenRoles or {}
+        self.hiddenRoles[label] = not self.hiddenRoles[label]
+        self:DrawPins()
+      end)
+      chip:Show()
+      rx = rx + cw + 4
+    end
+  else
+    local parts = {}
+    for _, label in ipairs(roleList) do parts[#parts + 1] = ns.T(label) end
+    if f.you:IsShown() then parts[#parts + 1] = "|cffffffff" .. ns.T("You (arrow)") .. "|r" end
+    f.legend:SetText(table.concat(parts, "    "))
+  end
   local zi = self.zoneIndex or 1
-  f.zone:SetText(ns.Data:UiMapName(ui) .. "  |cff9d9d9d(" .. n .. " spots" .. (#self.zones > 1 and (", " .. zi .. " of " .. #self.zones) or "") .. ")|r")
+  f.zone:SetText(ns.Data:UiMapName(ui) .. "  |cff9d9d9d(" .. n .. " " .. ns.T(n == 1 and "spot" or "spots")
+    .. (#self.zones > 1 and (", " .. zi .. " / " .. #self.zones) or "") .. ")|r")
   f.prev:SetShown(#self.zones > 1)
   f.next:SetShown(#self.zones > 1)
   f.title:SetText(set.title)
@@ -543,6 +586,7 @@ end
 function M:ShowSet(set, ui)
   local f = self:BuildWindow()
   self.active = set
+  self.hiddenRoles = {}
   self.zones = self:ZonesOf(set)
   if ui and not tContains(self.zones, ui) then table.insert(self.zones, 1, ui) end
   if #self.zones == 0 then
@@ -631,10 +675,16 @@ function M:MiniMap(parent, ink)
   head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   head.text:SetPoint("LEFT", head.sign, "RIGHT", 6, 0)
   head.text:SetJustifyH("LEFT")
+  head.nextBtn = ns.Button(head, ">", 20, 18, function() f:StepZone(1) end)
+  head.nextBtn:SetPoint("RIGHT", -2, 0)
+  head.prevBtn = ns.Button(head, "<", 20, 18, function() f:StepZone(-1) end)
+  head.prevBtn:SetPoint("RIGHT", head.nextBtn, "LEFT", -2, 0)
+  head.prevBtn:Hide()
+  head.nextBtn:Hide()
   head.hint = head:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  head.hint:SetPoint("RIGHT", -4, 0)
+  head.hint:SetPoint("RIGHT", head.prevBtn, "LEFT", -6, 0)
   head.hint:SetJustifyH("RIGHT")
-  head.text:SetPoint("RIGHT", head.hint, "LEFT", -10, 0)
+  head.text:SetPoint("RIGHT", head.hint, "LEFT", -8, 0)
   head.text:SetWordWrap(false)
   local hl = head:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
@@ -722,8 +772,41 @@ function M:MiniMap(parent, ink)
     if self.onChange then self.onChange() end
   end
 
+  function f:RefreshZoneHeader()
+    local ui, zones = self.ui, self.zones or {}
+    local n = 0
+    for _, p in ipairs(self.set.points) do
+      if spotUV(p, ui) then n = n + 1 end
+    end
+    local text = ns.T("Map") .. "  ·  " .. ns.Data:UiMapName(ui)
+    if n > 0 then text = text .. "  ·  " .. n .. " " .. ns.T(n == 1 and "spot" or "spots") end
+    if #zones > 1 then
+      text = text .. "  (" .. (self.zoneIdx or 1) .. "/" .. #zones .. ")"
+    end
+    head.text:SetText(text)
+    local multi = #zones > 1
+    head.prevBtn:SetShown(multi)
+    head.nextBtn:SetShown(multi)
+    head.hint:ClearAllPoints()
+    if multi then
+      head.hint:SetPoint("RIGHT", head.prevBtn, "LEFT", -6, 0)
+    else
+      head.hint:SetPoint("RIGHT", -4, 0)
+    end
+    head.hint:SetText(ns.T("Click the map for the full window"))
+  end
+
+  function f:StepZone(delta)
+    local zones = self.zones
+    if not (zones and #zones > 1) then return end
+    self.zoneIdx = ((self.zoneIdx or 1) - 1 + delta) % #zones + 1
+    self.ui = zones[self.zoneIdx]
+    self:RefreshZoneHeader()
+    if miniOpen() then self:Draw() end
+  end
+
   function f:SetEntry(kind, id)
-    self.kind, self.id, self.set, self.ui, self.has = nil, nil, nil, nil, false
+    self.kind, self.id, self.set, self.ui, self.zones, self.zoneIdx, self.has = nil, nil, nil, nil, nil, nil, false
     if not (kind and id and MINI_KINDS[kind]) then return false end
     local ok, set = pcall(function()
       if kind == "zone" then return zoneSet(id) end
@@ -732,17 +815,8 @@ function M:MiniMap(parent, ink)
     if not (ok and set) then return false end
     local zones = kind == "zone" and { id } or M:ZonesOf(set)
     if #zones == 0 or (kind ~= "zone" and #set.points == 0) then return false end
-    local ui = zones[1]
-    local n = 0
-    for _, p in ipairs(set.points) do
-      if spotUV(p, ui) then n = n + 1 end
-    end
-    self.kind, self.id, self.set, self.ui, self.has = kind, id, set, ui, true
-    local text = ns.T("Map") .. "  ·  " .. ns.Data:UiMapName(ui)
-    if n > 0 then text = text .. "  ·  " .. n .. " " .. ns.T(n == 1 and "spot" or "spots") end
-    if #zones > 1 then text = text .. "  ·  " .. string.format(ns.T("%d more zones"), #zones - 1) end
-    head.text:SetText(text)
-    head.hint:SetText(ns.T("Click the map for the full window"))
+    self.kind, self.id, self.set, self.zones, self.zoneIdx, self.ui, self.has = kind, id, set, zones, 1, zones[1], true
+    self:RefreshZoneHeader()
     self:Update()
     return true
   end

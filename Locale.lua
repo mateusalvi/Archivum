@@ -221,5 +221,31 @@ local T = {
   ["Integrations & Data"] = "Integrações e dados",
   ["Dims the book's pages (60% by default; 100% is full brightness). Right-click to reset."] =
     "Escurece as páginas do livro (60% por padrão; 100% é brilho máximo). Clique com o botão direito para redefinir.",
+  ["Toy"] = "Brinquedo", ["Buy price:"] = "Preço de compra:", ["Limit: %d"] = "Limite: %d",
+  ["Weekly quest"] = "Missão semanal", ["Removed from the game"] = "Removida do jogo",
+  ["Replaced by: "] = "Substituída por: ",
+  ["Type:"] = "Tipo:", ["Event:"] = "Evento:", ["TEACHES"] = "ENSINA",
+  ["Requires Lockpicking %d"] = "Requer Arrombamento %d",
+  ["Side:"] = "Lado:", ["Neutral"] = "Neutro",
+  ["REPUTATION ITEMS"] = "ITENS DE REPUTAÇÃO", ["REPUTATION FROM KILLS"] = "REPUTAÇÃO POR ABATES",
+  ["DISENCHANTS INTO"] = "DESENCANTA EM",
+  -- Milestones 1-4: chains, abilities, talents, collections, map polish
+  ["In log"] = "No registro", ["Current"] = "Atual",
+  ["ABILITIES"] = "HABILIDADES", ["Abilities"] = "Habilidades", ["Focus:"] = "Foco:",
+  ["Talents"] = "Talentos", ["Talent"] = "Talento", ["Tier"] = "Grau", ["Column"] = "Coluna",
+  ["Tree:"] = "Árvore:", ["Ranks:"] = "Graus:", ["rank"] = "grau",
+  ["COMPANION"] = "MASCOTE", ["Species:"] = "Espécie:", ["Creature:"] = "Criatura:",
+  ["Collected"] = "Coletado", ["Not collected"] = "Não coletado", ["Collected:"] = "Coletados:",
+  ["Dragonkin"] = "Draconiano", ["Flying"] = "Voador", ["Undead"] = "Morto-vivo",
+  ["Critter"] = "Bicho", ["Magic"] = "Mágico", ["Beast"] = "Fera",
+  ["Aquatic"] = "Aquático", ["Mechanical"] = "Mecânico",
+  ["Uncollected mounts, pets & toys"] = "Montarias, mascotes e brinquedos não coletados",
+  ["Drops it"] = "Saques", ["Found inside"] = "Encontrado dentro", ["Sells it"] = "Vende",
+  ["Starts the quest"] = "Inicia a missão", ["Ends the quest"] = "Conclui a missão",
+  ["Starts and ends the quest"] = "Inicia e conclui a missão", ["Quest objective"] = "Objetivo de missão",
+  ["You (arrow)"] = "Você (seta)", ["Click to inspect"] = "Clique para inspecionar",
+  ["Hover a spot for what it is  ·  click it to inspect"] =
+    "Passe o mouse em um local para ver o que é  ·  clique para inspecionar",
+  ["entries"] = "entradas",
 }
 for k, v in pairs(T) do L[k] = v end

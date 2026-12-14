@@ -245,18 +245,23 @@ end
 -- The game only names factions the character has met (a Horde character
 -- gets nothing for Stormwind), so known ids fall back to their English name.
 local FACTION_NAMES = {
-  [21] = "Booty Bay", [47] = "Ironforge", [54] = "Gnomeregan Exiles",
+  [21] = "Booty Bay", [46] = "Blacksmithing - Armorsmithing", [47] = "Ironforge", [54] = "Gnomeregan Exiles",
   [59] = "Thorium Brotherhood", [67] = "Horde", [68] = "Undercity",
   [69] = "Darnassus", [70] = "Syndicate", [72] = "Stormwind",
-  [76] = "Orgrimmar", [81] = "Thunder Bluff", [87] = "Bloodsail Buccaneers",
+  [76] = "Orgrimmar", [81] = "Thunder Bluff", [83] = "Leatherworking - Elemental",
+  [86] = "Leatherworking - Dragonscale", [87] = "Bloodsail Buccaneers",
   [92] = "Gelkis Clan Centaur", [93] = "Magram Clan Centaur",
-  [169] = "Steamwheedle Cartel", [270] = "Zandalar Tribe", [349] = "Ravenholdt",
-  [369] = "Gadgetzan", [469] = "Alliance", [470] = "Ratchet",
+  [169] = "Steamwheedle Cartel", [270] = "Zandalar Tribe", [289] = "Blacksmithing - Weaponsmithing",
+  [349] = "Ravenholdt", [369] = "Gadgetzan", [469] = "Alliance", [470] = "Ratchet",
   [471] = "Wildhammer Clan", [509] = "The League of Arathor",
   [510] = "The Defilers", [529] = "Argent Dawn", [530] = "Darkspear Trolls",
+  [549] = "Leatherworking - Tribal", [550] = "Engineering - Goblin", [551] = "Engineering - Gnome",
+  [569] = "Blacksmithing - Hammersmithing", [570] = "Blacksmithing - Axesmithing",
+  [571] = "Blacksmithing - Swordsmithing", [574] = "Caer Darrow",
   [576] = "Timbermaw Hold", [577] = "Everlook", [589] = "Wintersaber Trainers",
-  [609] = "Cenarion Circle", [729] = "Frostwolf Clan", [730] = "Stormpike Guard",
-  [749] = "Hydraxian Waterlords", [809] = "Shen'dralar",
+  [609] = "Cenarion Circle", [629] = "Shatterspear Trolls", [630] = "Ravasaur Trainers",
+  [709] = "Battleground Neutral", [729] = "Frostwolf Clan", [730] = "Stormpike Guard",
+  [749] = "Hydraxian Waterlords", [789] = "Moro'gai", [809] = "Shen'dralar",
   [889] = "Warsong Outriders", [890] = "Silverwing Sentinels",
   [891] = "Alliance Forces", [892] = "Horde Forces", [909] = "Darkmoon Faire",
   [910] = "Brood of Nozdormu", [911] = "Silvermoon City", [922] = "Tranquillien",
@@ -268,6 +273,12 @@ local FACTION_NAMES = {
   [1011] = "Lower City", [1012] = "Ashtongue Deathsworn", [1015] = "Netherwing",
   [1031] = "Sha'tari Skyguard", [1038] = "Ogri'la",
   [1077] = "Shattered Sun Offensive",
+  [2586] = "Azeroth Commerce Authority", [2587] = "Durotar Supply and Logistics",
+  [2641] = "Emerald Wardens", [2719] = "Cenarion Scouts", [2740] = "Kirin Tor",
+  [2747] = "Barkskin Burrow", [2758] = "Nightclaw Druids", [2765] = "Guardians of Hyjal",
+  [2778] = "Windshapers", [2779] = "High Order", [2782] = "Bolder'ok Clan",
+  [2787] = "Earthen Ring", [2798] = "Darkspear Raiders", [2799] = "Theramore Expeditionary Force",
+  [2819] = "The Watchers", [2826] = "Brotherhood of the Horse", [2827] = "Powderfuse",
 }
 
 -- Faction name for a reputation reward.

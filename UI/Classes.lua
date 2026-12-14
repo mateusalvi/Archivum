@@ -34,6 +34,23 @@ local function abilityRight(a)
   return table.concat(bits, ", ")
 end
 
+local function talentProgress(tal)
+  local knownIdx = 0
+  for i, sid in ipairs(tal.ranks) do
+    if ns.Progress.SpellKnown(sid) then knownIdx = i end
+  end
+  return knownIdx
+end
+
+local function talentRight(tal)
+  local k = talentProgress(tal)
+  local base = ns.T("Tier") .. " " .. tal.tier .. "  ·  " .. #tal.ranks .. " " .. ns.T(#tal.ranks == 1 and "rank" or "ranks")
+  if k > 0 then
+    return ns.Progress.GREEN .. k .. "/" .. #tal.ranks .. "|r  " .. base
+  end
+  return base
+end
+
 function Classes:Load()
   if not self.tree then return end
   if not ns.Data:HasData() then
@@ -47,6 +64,7 @@ end
 function Classes:BuildTree()
   local f = self.filter:lower()
   local CS = ns.Data:ClassSpells()
+  local CT = ns.Data:ClassTalents()
   local trainers = ns.Data:ClassTrainers()
   local mine = myClassId()
   local only = ns.db.myClassOnly
@@ -59,7 +77,8 @@ function Classes:BuildTree()
       for _, tr in ipairs(e.trees) do
         local tnode = { key = cnode.key .. "/" .. tr.skill, label = ns.T(tr.name), children = {}, count = 0 }
         for _, a in ipairs(tr.abilities) do
-          if f == "" or a.name:lower():find(f, 1, true) then
+          local show = (ns.db and ns.db.showAll) or not ns.Data:IsUnobtainable("spell", a.top, a.name)
+          if show and (f == "" or a.name:lower():find(f, 1, true)) then
             local known = ns.Progress.SpellKnown(a.top)
             tnode.children[#tnode.children + 1] = {
               key = "cs:" .. a.top, kind = "spell", spell = a.top, label = a.name, icon = ns.Data.SpellIcon(a.top),
@@ -72,6 +91,34 @@ function Classes:BuildTree()
           cnode.children[#cnode.children + 1] = tnode
           cnode.count = cnode.count + tnode.count
           shown = shown + tnode.count
+        end
+      end
+      local te = CT.byClass[c.id]
+      if te and #te.trees > 0 then
+        local talRoot = { key = cnode.key .. "/talents", label = ns.T("Talents"), children = {}, count = 0 }
+        for _, tr in ipairs(te.trees) do
+          local tnode = { key = talRoot.key .. "/" .. tr.id, label = ns.T(tr.name), icon = tr.icon, children = {}, count = 0 }
+          for _, tal in ipairs(tr.talents) do
+            local show = (ns.db and ns.db.showAll) or not ns.Data:IsUnobtainable("spell", tal.ranks[1], tal.name)
+            if show and (f == "" or tal.name:lower():find(f, 1, true)) then
+              local k = talentProgress(tal)
+              tnode.children[#tnode.children + 1] = {
+                key = "ct:" .. tal.id, kind = "spell", spell = tal.ranks[math.max(1, k)],
+                label = tal.name, icon = tal.icon or BOOK_ICON, right = talentRight(tal),
+                talent = tal, color = (c.id == mine and k == 0) and C.muted or nil,
+              }
+              tnode.count = tnode.count + 1
+            end
+          end
+          if #tnode.children > 0 then
+            talRoot.children[#talRoot.children + 1] = tnode
+            talRoot.count = talRoot.count + tnode.count
+            shown = shown + tnode.count
+          end
+        end
+        if #talRoot.children > 0 then
+          cnode.children[#cnode.children + 1] = talRoot
+          cnode.count = cnode.count + talRoot.count
         end
       end
       -- Trainers (not while searching: a search is for abilities).
@@ -122,6 +169,14 @@ end
 -- the class trainers who teach it.
 local function abilityNodes(a)
   local nodes = {}
+  local desc = ns.SpellDescription and ns.SpellDescription(a.top)
+  if desc then
+    local dkids = {}
+    for _, line in ipairs(ns.TextRows({}, desc)) do
+      dkids[#dkids + 1] = { label = line, color = C.text }
+    end
+    if #dkids > 0 then ns.Group(nodes, "DESCRIPTION", "cdesc", dkids) end
+  end
   local ranks = {}
   for i, s in ipairs(a.ranks) do
     local lv = ns.Data.SpellLevel(s)
@@ -152,6 +207,37 @@ local function abilityNodes(a)
   return nodes
 end
 
+local function talentNodes(tal)
+  local nodes = {}
+  local k = talentProgress(tal)
+  local showId = tal.ranks[math.max(1, k)]
+  local desc = ns.SpellDescription and ns.SpellDescription(showId)
+  if desc then
+    local dkids = {}
+    for _, line in ipairs(ns.TextRows({}, desc)) do
+      dkids[#dkids + 1] = { label = line, color = C.text }
+    end
+    if #dkids > 0 then ns.Group(nodes, "DESCRIPTION", "tdesc", dkids) end
+  end
+  ns.Group(nodes, "DETAILS", "tdet", {
+    { label = ns.T("Tree:") .. " " .. ns.T(tal.treeName), color = C.text },
+    { label = ns.T("Tier") .. " " .. tal.tier .. "  ·  " .. ns.T("Column") .. " " .. tal.col, color = C.text },
+    { label = ns.T("Ranks:") .. " " .. #tal.ranks, color = C.text },
+  })
+  local ranks = {}
+  for i, s in ipairs(tal.ranks) do
+    local known = ns.Progress.SpellKnown(s)
+    ranks[#ranks + 1] = {
+      key = "spell:" .. s .. "@tr", kind = "spell", spell = s, link = { kind = "spell", id = s },
+      label = tal.name .. "  (" .. ns.T("Rank") .. " " .. i .. ")", color = C.link,
+      icon = ns.Data.SpellIcon(s) or tal.icon or BOOK_ICON,
+      right = known and (ns.Progress.GREEN .. ns.T("Known") .. "|r") or nil,
+    }
+  end
+  ns.Group(nodes, "RANKS", "tranks", ranks, #ranks)
+  return nodes
+end
+
 function Classes:ShowDetail(n)
   self.current = n
   local d = self.detail
@@ -170,6 +256,24 @@ function Classes:ShowDetail(n)
                         portrait = n.id, you = info.you, foot = info.foot })
     d.pages:ShowEntry("npc", nodes)
     d.actions:Set("npc", n.id)
+    return
+  end
+  local tal = n.talent or ns.Data:ClassTalents().bySpell[n.spell]
+  if tal then
+    local c
+    for _, x in ipairs(ns.Data.CLASSES) do
+      if x.id == tal.class then c = x end
+    end
+    local k = talentProgress(tal)
+    local showId = tal.ranks[math.max(1, k)]
+    local you = (k > 0)
+      and (ns.Progress.GREEN .. ns.T("Known") .. " (" .. k .. "/" .. #tal.ranks .. ")|r")
+      or (ns.T(tal.treeName) .. "  ·  " .. ns.T("Tier") .. " " .. tal.tier)
+    d.header:SetEntry({ kind = "spell", id = showId, name = tal.name, color = c and classColor(c) or C.gold,
+                        icon = tal.icon or BOOK_ICON, you = you,
+                        foot = (c and ns.Data.ClassName(c) or "") .. "  ·  " .. ns.T("Talent") .. " " .. tal.id })
+    d.pages:ShowEntry("classtalent", talentNodes(tal))
+    d.actions:Set("spell", showId)
     return
   end
   local a = n.ability or ns.Data:ClassSpells().ability[n.spell]
@@ -192,15 +296,24 @@ function Classes:ShowDetail(n)
   d.actions:Set("spell", a.top)
 end
 
--- Opens a class ability (any of its ranks) here, unfolded and selected.
+-- Opens a class ability or talent (any of its ranks) here, unfolded and selected.
 function Classes:Select(spell)
   ns.Window:Show("classes")
   local a = ns.Data:ClassSpells().ability[spell]
-  if not a then return false end
+  local tal = not a and ns.Data:ClassTalents().bySpell[spell] or nil
+  if not a and not tal then return false end
   if self.tree and #(self.tree.nodes or {}) == 0 then self:BuildTree() end
-  local key = "cs:" .. a.top
+  if a then
+    local key = "cs:" .. a.top
+    local n = self.tree and self.tree:Find(key)
+    n = n or { key = key, kind = "spell", spell = a.top, label = a.name, ability = a }
+    self:ShowDetail(n)
+    if self.tree then self.tree:Reveal(key) end
+    return true
+  end
+  local key = "ct:" .. tal.id
   local n = self.tree and self.tree:Find(key)
-  n = n or { key = key, kind = "spell", spell = a.top, label = a.name, ability = a }
+  n = n or { key = key, kind = "spell", spell = spell, label = tal.name, talent = tal }
   self:ShowDetail(n)
   if self.tree then self.tree:Reveal(key) end
   return true

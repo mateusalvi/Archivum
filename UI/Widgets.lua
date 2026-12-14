@@ -185,6 +185,7 @@ ns.TEX = {
   crest = MEDIA .. "Crest",
   leather = MEDIA .. "LeatherTile", -- 256 px seamless (0.17, the book's cover)
   ribbon = MEDIA .. "Ribbon",       -- 128 x 256 white silk, tinted per tab
+  ribbonTrim = MEDIA .. "RibbonTrim", -- 128 x 256 carved brown side trim + notch shadow
   corner = MEDIA .. "CornerGuard",  -- 64 px brass guard, top-left (flipped)
   goldLineH = MEDIA .. "GoldLineH",  -- 256 x 8 tooled gold line, soft (0.17, the cover)
   goldLineV = MEDIA .. "GoldLineV",  -- 8 x 256, the same upright

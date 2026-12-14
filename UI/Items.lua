@@ -127,13 +127,21 @@ function Items:BuildTree()
   for _, t in ipairs(types) do
     for _, s in ipairs(t.children) do
       for _, g in ipairs(s.groups and s.children or { s }) do
-        for _, it in ipairs(g.children) do
-          if stat then
-            local st = ns.Data:ItemStats(it.id)
-            it.sv = st and st[sortKey] or -1
-            it.right = statText(sortKey, it.sv, st ~= nil)
-          else
-            it.right = (it.level or 0) > 0 and tostring(it.level) or ""
+        if g.children then
+          for _, it in ipairs(g.children) do
+            if stat then
+              local st = ns.Data:ItemStats(it.id)
+              local cached = st ~= nil
+              local sv = st and st[sortKey] or nil
+              if not sv and sortKey == "sell" and ns.Data.ItemPrice then
+                local _, dbSell = ns.Data:ItemPrice(it.id)
+                if dbSell then sv = dbSell; cached = true end
+              end
+              it.sv = sv or -1
+              it.right = statText(sortKey, it.sv, cached)
+            else
+              it.right = (it.level or 0) > 0 and tostring(it.level) or ""
+            end
           end
         end
       end
@@ -145,10 +153,13 @@ function Items:BuildTree()
     for _, s in ipairs(t.children) do
       if s.groups then
         table.sort(s.children, function(a, b)
-          if a.order ~= b.order then return a.order < b.order end
+          local ao, bo = a.order or 999, b.order or 999
+          if ao ~= bo then return ao < bo end
           return a.label < b.label
         end)
-        for _, g in ipairs(s.children) do table.sort(g.children, leafSort) end
+        for _, g in ipairs(s.children) do
+          if g.children then table.sort(g.children, leafSort) end
+        end
       else
         table.sort(s.children, leafSort)
       end

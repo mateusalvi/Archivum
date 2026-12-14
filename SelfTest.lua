@@ -1529,8 +1529,15 @@ local function v0151Checks()
   local same = ns.SameAppearance(25)
   add(#same > 0 and "PASS" or "WARN", "Same appearance", "Worn Shortsword shares its look with " .. #same .. " item(s)"
     .. (same[1] and (": " .. same[1]) or ""))
-  local desc = ns.SpellDescription(133)
-  add(desc and "PASS" or "WARN", "Spell description", desc and desc:sub(1, 60) or "none yet")
+  whenReady(function()
+    return ns.SpellDescription(133)
+  end, 3, function(desc)
+    add(desc and "PASS" or "WARN", "Spell description", desc and desc:sub(1, 60) or "none yet")
+  end)
+  local hogSpells = ns.Data:NpcSpells(448)
+  add(#hogSpells > 0 and "PASS" or "WARN", "NPC abilities (448)", #hogSpells .. " spells")
+  local anvilFocus = ns.Data:ObjectFocus(1752)
+  add(anvilFocus and "PASS" or "WARN", "Object focus (1752)", anvilFocus or "none")
   -- Racial mounts: one per mount, none from the test vendors.
   local FR = ns.Data:FactionRewards()
   local sw = FR.byFaction[72]
@@ -1691,7 +1698,7 @@ local function dataGaps()
   local fs, fNo, fn = 0, 0, {}
   for id in pairs(D:FactionQuests()) do
     fs = fs + 1
-    if ns.Questie.FactionName(id) == "Faction " .. id then fNo = fNo + 1 sample(fn, id) end
+    if D:FactionName(id) == "Faction " .. id then fNo = fNo + 1 sample(fn, id) end
   end
   report("Factions without a name", fNo, fs, fn, "add them to Questie.lua FACTION_NAMES")
 end

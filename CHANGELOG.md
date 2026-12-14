@@ -1,5 +1,30 @@
 # Archivum changelog
 
+## 0.16.6
+
+**Quest chains, abilities, talents, collections, and map polish**
+- **Spell descriptions & object focus**: added automatic UI refresh when spell data finishes streaming (`SPELL_DATA_LOAD_RESULT`), `seff` triggered-spell description fallback, wrapped ability descriptions on **Classes**, and crafting **Focus** lines (`Anvil`, `Forge`, `Loom`, etc.) on object pages (`sfobj` / `gofocus` / `sfocus`)
+- **NPC & Boss abilities**: reads ForeverDB's `nspell` to show clickable **ABILITIES** with tooltips on NPC pages and directly under boss loot on **Dungeons & Raids** boss cards
+- **Class talents**: added a **Talents** section per specialization tree under each class on the **Classes** tab (`ttab` + `talent`), sorted by tier/column with known rank tracking, full rank lists, and clickable spell cross-links
+- **Companions, toys & collections**: added **COMPANION** info on pet items (`bpitem` / `bpet` / `petstats`), collected/not-collected header badges (`Collected` / `Not collected`) for mounts, pets, and toys, and an **Uncollected mounts, pets & toys** filter checkbox in **Items > Filters**
+- **Ordered quest chains & cleaner `/selftest`**: merged `qsrc` object starters into quest pages, upgraded **CHAIN** into an ordered step-by-step sequence with live quest states, expanded `DNT` developer-name filtering across lists and **Classes**, completed missing faction names in `Questie.lua`, and fixed deterministic `Pinto Bridle` (`2414`) racial mount matching
+- **Map window upgrades**: added `<` / `>` multi-zone switching directly in the Overview map strip, interactive role filter chips (`Drops it`, `Sells it`, `Starts the quest`, etc.) in the full map window legend, and sub-zone labels (`zsub`) on pin tooltips
+- **Localization**: updated `ptBR` translations in `Locale.lua` for all new features and UI elements
+
+## 0.16.5
+
+**Dungeons & Raids, Disenchanting, Containers, and Book Art**
+- **Disenchanting & Containers**: added **Disenchants Into** (`idis`) on gear and **Contains** / **Inside Containers** (`contains` / `containers`) for clams, lockboxes, coin bags, and gift boxes, plus updated **Raids** and custom item set support
+- **Dungeons & Raids**: uses dungeon/raid loading screens as primary banner art (falling back to Encounter Journal art and boss portraits), doubled fade-blended thumbnails with tighter row margins, enlarged expand (`+`) buttons on the left, and vertically centered instance titles
+- **Book & Ribbon art**: replaced header text with painted **Archivum** logo art (`Title.tga`) featuring a pulsing warm glow and a masked 45° light sweep; upgraded tab ribbons (`Ribbon.tga`, `RibbonTrim.tga`) with hand-painted cloth drapery folds, beveled V-notch hems, carved brown side trim with page cast shadow, lowered hang length, uniform normalized tab widths, and removed redundant tab tooltips
+- Excluded `.xcf` and `*_Old.tga` work files from `release.bat` packages
+
+## 0.16.4
+
+**ForeverDB integrations & cleaner lists**
+- Expanded **ForeverDB (`2026.12.08.130`)** integrations across Inspector pages: instant buy/sell prices (`iprice`) and limited-stock vendor quantities (`vlim`), all **545** item sets (`iset`), missing faction names, sides, descriptions, turn-in items, kill-rep, and quest reputation (`rfac`, `rfaci`, `qrep`, `repitem`, `kovrep`, `repkill`), NPC creature types, services, world events, and trainer spell costs (`ctype`, `nsvc`, `nevent`, `gevent`, `trainer`, `tspell`), object lockpicking requirements (`oskill`, `lockpicking`, `golock`, `chestLock`), weekly/removed/replaced quest badges (`qwk`, `qgone`, `qreplaced`), and Toy tags (`toy`)
+- Expanded developer/test entry filtering (`TEST`, `Test `, `ZZZ`, `[TEST]`, `(PH)`) and wired it across **Item Sets**, **Factions**, **Professions**, **Trainers**, and **Search** (in addition to Items, Quests, and NPCs)
+
 ## 0.16.3
 
 **The book, readability and options**

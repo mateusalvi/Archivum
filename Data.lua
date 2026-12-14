@@ -1179,6 +1179,10 @@ function Data:BossChance(b, item)
   return nil
 end
 
+local function normDng(s)
+  return type(s) == "string" and s:lower():gsub("^the%s+", ""):gsub("[^%w]", "") or ""
+end
+
 -- Your lockout for an instance, from the game: { killed = { [boss name
 -- lower] = true }, done, total, reset (seconds) }, or nil when not saved.
 function Data:SavedProgress(d)
@@ -1186,10 +1190,13 @@ function Data:SavedProgress(d)
   local ok, n = pcall(GetNumSavedInstances)
   if not ok or type(n) ~= "number" then return nil end
   local a, b = d.name:lower(), (d.dngName or d.name):lower()
+  local na, nb = normDng(d.name), normDng(d.dngName or d.name)
   for i = 1, n do
     local ok2, name, _, reset, _, locked, extended, _, _, _, _, numEnc, progress, _, instId = pcall(GetSavedInstanceInfo, i)
     local lname = ok2 and type(name) == "string" and name:lower() or nil
-    if ok2 and (locked or extended) and ((d.map and instId == d.map) or lname == a or lname == b) then
+    local nname = lname and normDng(lname) or nil
+    if ok2 and (locked or extended) and ((d.map and instId == d.map) or lname == a or lname == b
+        or (nname and nname ~= "" and (nname == na or nname == nb))) then
       local killed = {}
       for j = 1, tonumber(numEnc) or 0 do
         local ok3, bname, _, isKilled = pcall(GetSavedInstanceEncounterInfo, i, j)
@@ -1342,17 +1349,31 @@ function Data:AttachAtlasLoot()
   local al = self:AtlasLoot()
   if not al then return nil end
   list.alDone = true
-  local byMap, byArea = {}, {}
+  local byMap, byArea, byNorm = {}, {}, {}
   for _, d in ipairs(list) do
     if d.map then byMap[d.map] = d end
     if d.area then byArea[d.area] = d end
+    if d.dngName then byNorm[normDng(d.dngName)] = byNorm[normDng(d.dngName)] or d end
+    if d.name then byNorm[normDng(d.name)] = byNorm[normDng(d.name)] or d end
   end
   local dng = self:Table("dng")
+  local dngByNorm = {}
+  for ak, r in pairs(dng or {}) do
+    local areaId = tonumber(ak)
+    if areaId and type(r) == "table" and type(r[1]) == "string" then
+      local nk = normDng(r[1])
+      if nk ~= "" and not dngByNorm[nk] then dngByNorm[nk] = { area = areaId, r = r } end
+    end
+  end
   local n = 0
   local split = {}
   for _, t in ipairs(al.list) do
-    local d = (t.map and byMap[t.map]) or (t.area and byArea[t.area])
-    if d and d.map and SPLIT_WINGS[d.map] and not d.custom then
+    local isPlaceholder = #t.bosses == 1 and #t.bosses[1].loot == 0 and #t.extras == 0
+      and type(t.bosses[1].name) == "string" and t.bosses[1].name:find("Loot will be updated", 1, true) ~= nil
+    local d = (t.map and byMap[t.map]) or (t.area and byArea[t.area]) or (t.name and byNorm[normDng(t.name)])
+    if d and isPlaceholder and d.al then
+      d = nil -- already have real bosses/loot for this instance; skip duplicate placeholder
+    elseif d and d.map and SPLIT_WINGS[d.map] and not d.custom then
       -- A wing that is a dungeon of its own: its own entry, sharing the
       -- instance's place, art and residents, named "<instance> - <wing>".
       local wing = t.name and t.name:match("%s%-%s(.+)$") or t.name or t.key
@@ -1365,12 +1386,13 @@ function Data:AttachAtlasLoot()
       list[#list + 1] = w
       split[d] = true
       d = w
-    end
-    if not d then
+    elseif not d and not (isPlaceholder and t.name and byNorm[normDng(t.name)]) then
       local name = t.name or t.key
-      d = { area = t.area, raid = t.raid, residents = {}, custom = true, key = "dng:al:" .. t.key,
+      local match = dngByNorm[normDng(name)]
+      local area = t.area or (match and match.area)
+      d = { area = area, raid = t.raid, residents = {}, custom = true, key = "dng:al:" .. t.key,
             name = name, dngName = name, minLevel = 0, maxLevel = 0 }
-      local r = t.area and dng and row(dng, t.area)
+      local r = (area and dng and row(dng, area)) or (match and match.r)
       if type(r) == "table" then
         local zone = tonumber(r[2])
         if zone and zone > 0 then d.where = (self:ZoneInfo(zone)) end
@@ -1381,19 +1403,21 @@ function Data:AttachAtlasLoot()
       end
       list[#list + 1] = d
     end
-    d.al = d.al or {}
-    d.al[#d.al + 1] = t
-    if t.enter and t.enter > 0 then d.enterLevel = math.min(d.enterLevel or t.enter, t.enter) end
-    if t.minLevel and t.minLevel > 0 then
-      local hi = t.maxLevel or t.minLevel
-      if d.alRange then
-        d.minLevel, d.maxLevel = math.min(d.minLevel, t.minLevel), math.max(d.maxLevel, hi)
-      else
-        d.minLevel, d.maxLevel, d.alRange = t.minLevel, hi, true
+    if d then
+      d.al = d.al or {}
+      d.al[#d.al + 1] = t
+      if t.enter and t.enter > 0 then d.enterLevel = math.min(d.enterLevel or t.enter, t.enter) end
+      if t.minLevel and t.minLevel > 0 then
+        local hi = t.maxLevel or t.minLevel
+        if d.alRange then
+          d.minLevel, d.maxLevel = math.min(d.minLevel, t.minLevel), math.max(d.maxLevel, hi)
+        else
+          d.minLevel, d.maxLevel, d.alRange = t.minLevel, hi, true
+        end
       end
+      d.detail = nil
+      n = n + 1
     end
-    d.detail = nil
-    n = n + 1
   end
   -- The whole instance gives way to its wings.
   for i = #list, 1, -1 do
@@ -1622,9 +1646,107 @@ end
 -- Run inside the search index's coroutine it pauses every 400 quests, so the
 -- first search doesn't freeze the game; called directly (a faction page) it
 -- runs in one go. Only a finished scan is kept.
+function Data:FactionName(id)
+  local n = ns.Questie and ns.Questie.FactionName and ns.Questie.FactionName(id)
+  if type(n) == "string" and n ~= "" and n ~= ("Faction " .. tostring(id)) then return n end
+  local rfac = self:Table("rfac")
+  local fn = rfac and rfac[id]
+  if type(fn) == "string" and fn ~= "" then return fn end
+  return n or ("Faction " .. tostring(id))
+end
+
+function Data:FactionInfo(id)
+  local rfaci = self:Table("rfaci")
+  local r = rfaci and rfaci[id]
+  if type(r) ~= "table" then return nil end
+  return { side = r[1], desc = type(r[3]) == "string" and r[3] or nil }
+end
+
+function Data:QuestRep(id)
+  local out, seen = {}, {}
+  local qrep = self:Table("qrep")
+  local qr = qrep and qrep[id]
+  if type(qr) == "table" then
+    for f, v in pairs(qr) do
+      local fid, val = tonumber(f), tonumber(v)
+      if fid and val and val ~= 0 then
+        seen[fid] = true
+        out[#out + 1] = { faction = fid, value = val }
+      end
+    end
+  end
+  local Q = ns.Questie
+  if Q and Q:Available() then
+    local rep = Q:Get("Quest", id, "reputationReward")
+    if type(rep) == "table" then
+      for _, r in ipairs(rep) do
+        local fid = type(r) == "table" and tonumber(r[1])
+        local val = type(r) == "table" and tonumber(r[2])
+        if fid and val and val ~= 0 and not seen[fid] then
+          seen[fid] = true
+          out[#out + 1] = { faction = fid, value = val }
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return math.abs(a.value) > math.abs(b.value) end)
+  return out
+end
+
+function Data:FactionRepSources(id)
+  local out = { items = {}, kills = {} }
+  local seenItem = {}
+  local function addTiered(tbl)
+    local t = tbl and tbl[id]
+    if type(t) ~= "table" then return end
+    for tier, list in pairs(t) do
+      if type(list) == "table" then
+        for _, iid in ipairs(list) do
+          local itemId = tonumber(iid)
+          if itemId and not seenItem[itemId] then
+            seenItem[itemId] = true
+            out.items[#out.items + 1] = { id = itemId, rank = tonumber(tier) }
+          end
+        end
+      end
+    end
+  end
+  addTiered(self:Table("repitem"))
+  addTiered(self:Table("kovrep"))
+  table.sort(out.items, function(a, b)
+    if (a.rank or 99) ~= (b.rank or 99) then return (a.rank or 99) < (b.rank or 99) end
+    return a.id < b.id
+  end)
+  local rk = self:Table("repkill")
+  local klist = rk and rk[id]
+  if type(klist) == "table" then
+    for _, nid in ipairs(klist) do
+      local npcId = tonumber(nid)
+      if npcId then out.kills[#out.kills + 1] = npcId end
+    end
+  end
+  return out
+end
+
 function Data:FactionQuests()
   if self.factionQuests then return self.factionQuests end
-  local by = {}
+  local by, seenPair = {}, {}
+  local function add(f, qid, val)
+    if not (f and qid and val and val ~= 0) then return end
+    local k = f .. ":" .. qid
+    if seenPair[k] then return end
+    seenPair[k] = true
+    local list = by[f]
+    if not list then list = {}; by[f] = list end
+    list[#list + 1] = { quest = qid, value = val }
+  end
+  local qrep = self:Table("qrep")
+  for qk, qr in pairs(qrep or {}) do
+    local qid = tonumber(qk)
+    if qid and type(qr) == "table" then
+      for fk, v in pairs(qr) do add(tonumber(fk), qid, tonumber(v)) end
+    end
+  end
   local inCo = coroutine.running() ~= nil
   local Q = ns.Questie
   if Q and Q:Available() then
@@ -1641,23 +1763,16 @@ function Data:FactionQuests()
       if type(rep) == "table" then
         for _, r in ipairs(rep) do
           local f, v = type(r) == "table" and tonumber(r[1]), type(r) == "table" and tonumber(r[2])
-          if f and v and v ~= 0 then
-            local list = by[f]
-            if not list then
-              list = {}
-              by[f] = list
-            end
-            list[#list + 1] = { quest = id, value = v }
-          end
+          add(f, id, v)
         end
       end
     end
-    for _, list in pairs(by) do
-      table.sort(list, function(a, b)
-        if a.value ~= b.value then return a.value > b.value end
-        return a.quest < b.quest
-      end)
-    end
+  end
+  for _, list in pairs(by) do
+    table.sort(list, function(a, b)
+      if a.value ~= b.value then return a.value > b.value end
+      return a.quest < b.quest
+    end)
   end
   self.factionQuests = self.factionQuests or by
   return self.factionQuests
@@ -1831,6 +1946,7 @@ function Data:FactionRewards()
     return not (type(n) == "string" and n:find("^World "))
   end
   local mountSeen = {}
+  table.sort(cand, function(a, b) return a[1] < b[1] end)
   for _, c in ipairs(cand) do
     local item, f, name = c[1], c[2], c[3]
     local ok = false
@@ -1841,18 +1957,23 @@ function Data:FactionRewards()
     -- Wintersaber Trainers) is not a racial mount.
     local cur = itemRep[item]
     if cur and cur.faction ~= f then ok = false end
-    -- One row per mount: two items teaching the same mount show once.
+    -- One row per mount in the faction list: lower item ID wins deterministically,
+    -- while duplicate item IDs still keep their itemRep faction mapping.
     local mid
     if ok and MJ and MJ.GetMountFromItem then
       local okM, m = pcall(MJ.GetMountFromItem, item)
       mid = okM and m or nil
     end
     local mkey = f .. ":" .. tostring(mid or name)
-    if ok and not mountSeen[mkey] then
-      mountSeen[mkey] = true
-      add(f, item, 7)
-      mstat.matched = mstat.matched + 1
-      if #mstat.sample < 4 then mstat.sample[#mstat.sample + 1] = name end
+    if ok then
+      if not mountSeen[mkey] then
+        mountSeen[mkey] = true
+        add(f, item, 7)
+        mstat.matched = mstat.matched + 1
+        if #mstat.sample < 4 then mstat.sample[#mstat.sample + 1] = name end
+      elseif not itemRep[item] then
+        itemRep[item] = { faction = f, rank = 7 }
+      end
       local e = itemRep[item]
       if e and e.faction == f then e.note = "other races" end
     end
@@ -1942,10 +2063,11 @@ function Data:FactionIdByName(name)
       if type(n) == "string" and n ~= "" and not by[n] then by[n] = id end
     end
     for id, n in pairs(ns.Questie.FACTION_NAMES or {}) do
-      put(id, ns.Questie.FactionName(id))
+      put(id, self:FactionName(id))
       put(id, n)
     end
-    for id in pairs(self:FactionQuests()) do put(id, ns.Questie.FactionName(id)) end
+    for id, n in pairs(self:Table("rfac") or {}) do put(tonumber(id), n) end
+    for id in pairs(self:FactionQuests()) do put(id, self:FactionName(id)) end
     self.factionByName = by
   end
   return self.factionByName[name]
@@ -2267,11 +2389,30 @@ end
 -- the rest (Questie keeps the <NYI> quests). Objects only get the name check:
 -- the two skip most chests, veins and chairs, so the bits would hide real ones.
 
-local SRC_FOREVER = 4 + 8 -- questie, att
+local SRC_FOREVER_DEF = 8 + 16       -- questie (bit 3), att (bit 4)
+local SRC_VANILLA_DEF = 32 + 64 + 128 -- vmangos (5), cmangos (6), pfquest (7)
 local SRC_KINDS = { item = true, quest = true, npc = true }
 local NAME_FIELD = { item = "name", quest = "title", npc = "name" }
-local DEV_NAME = { "^OLD%u", "%(TEST%)", "^Deprecated ", "^Monster %- ", "<NYI>", "<TXT>", "<UNUSED>",
-                   "<TEST>", "%[UNUSED%]", "%[PH%]", "%[DND%]", "Only GM can see" }
+local DEV_NAME = { "^OLD%u", "^OLD ", "%(TEST%)", "%[TEST%]", "^TEST[%s:]", "^TEST$", "^Test[%s:]",
+                   "%sTEST$", "%sTEST%s", "^ZZZ", "^zzz", "^TEMP ", "Placeholder", "DO NOT USE",
+                   "^Deprecated ", "^Monster %- ", "<NYI>", "%(NYI%)", "<TXT>", "<UNUSED>", "%sUNUSED$",
+                   "^Unused ", "<TEST>", "%[UNUSED%]", "%[PH%]", "%(PH%)", "%[DND%]", "%(DND%)",
+                   "^DNT[%s:]", "%(DNT%)", "%[DNT%]", "^Neutral Both", "Only GM can see" }
+
+local function srcMasks(s)
+  local names = type(s) == "table" and type(s._names) == "table" and s._names
+  if not (names and bit and bit.lshift) then return SRC_FOREVER_DEF, SRC_VANILLA_DEF end
+  local fMask, vMask = 0, 0
+  for idx, name in pairs(names) do
+    local b = type(idx) == "number" and bit.lshift(1, idx) or 0
+    if name == "questie" or name == "att" then
+      fMask = fMask + b
+    elseif name == "vmangos" or name == "cmangos" or name == "pfquest" then
+      vMask = vMask + b
+    end
+  end
+  return fMask > 0 and fMask or SRC_FOREVER_DEF, vMask > 0 and vMask or SRC_VANILLA_DEF
+end
 
 -- src[kind], or false when ForeverDB_Full is missing or its bits are not laid
 -- out the way SRC_FOREVER expects (Worn Shortsword is in both, Martin Fury in
@@ -2284,8 +2425,10 @@ function Data:SourceBits(kind)
   if not self.demo and bit and self:LoadFull() then
     local s = _G.ForeverDBFull.src
     local items = type(s) == "table" and s.item
-    if type(items) == "table" and bit.band(items[25] or 0, SRC_FOREVER) == SRC_FOREVER
-        and bit.band(items[17] or 0, SRC_FOREVER) == 0 and type(s[kind]) == "table" then
+    local fMask, vMask = srcMasks(s)
+    self.srcMaskForever, self.srcMaskVanilla = fMask, vMask
+    if type(items) == "table" and bit.band(items[25] or 0, fMask) == fMask
+        and bit.band(items[17] or 0, fMask) == 0 and type(s[kind]) == "table" then
       c = s[kind]
     end
   end
@@ -2308,21 +2451,23 @@ function Data:IsUnobtainable(kind, id, name)
   if not SRC_KINDS[kind] then return false end
   local bits = self:SourceBits(kind)
   local m = bits and bits[id]
-  return type(m) == "number" and bit.band(m, SRC_FOREVER) == 0
+  local fMask = self.srcMaskForever or SRC_FOREVER_DEF
+  return type(m) == "number" and bit.band(m, fMask) == 0
 end
 
 -- 0.16: entries new in WoW Forever: listed by its own sources (QuestieDB
 -- Forever, AllTheThings) and by none of the vanilla databases (VMaNGOS,
 -- cMaNGOS, pfQuest), the same src bits as above. About 5400 NPCs (Dalaran's
 -- and Northrend's people, new rares), 800 objects and many items and quests.
-local SRC_VANILLA = 16 + 32 + 64
 local NEW_KIND = { item = "item", quest = "quest", npc = "npc", object = "obj" }
 
 function Data:IsNewInForever(kind, id)
   local k = NEW_KIND[kind]
   local bits = k and self:SourceBits(k)
   local m = bits and bits[tonumber(id) or id]
-  return type(m) == "number" and bit.band(m, SRC_FOREVER) ~= 0 and bit.band(m, SRC_VANILLA) == 0
+  local fMask = self.srcMaskForever or SRC_FOREVER_DEF
+  local vMask = self.srcMaskVanilla or SRC_VANILLA_DEF
+  return type(m) == "number" and bit.band(m, fMask) ~= 0 and bit.band(m, vMask) == 0
 end
 
 -- Nothing known yet about where to find it: no spawn for an NPC or object,
@@ -2339,6 +2484,7 @@ local function sparse(self, kind, id)
     local q = self:Quest(id, true)
     local qq = q and q.questie
     return not q or (#(q.giver or {}) == 0 and #(q.ender or {}) == 0
+      and #(q.startObjects or {}) == 0
       and not (qq and (#(qq.startObjects or {}) > 0 or #(qq.endObjects or {}) > 0)))
   end
   return false
@@ -2426,31 +2572,54 @@ ns.ClientItemSets = clientSets
 
 function Data:ItemSets()
   if self.itemSets then return self.itemSets end
+  local sets, ofItem = {}, {}
   local cs, cOf = clientSets()
   if cs then
-    self.itemSets, self.setOfItem, self.setsFromClient = cs, cOf, true
-    return cs
+    for id, s in pairs(cs) do sets[id] = s end
+    for iid, sid in pairs(cOf or {}) do ofItem[iid] = sid end
+    self.setsFromClient = true
   end
-  -- The journal is there but empty (too early after login): nothing yet,
-  -- and ask again next time rather than keep ForeverDB's broken sets.
-  if C_LootJournal and C_LootJournal.GetItemSets then
-    self.setOfItem = {}
-    return {}
-  end
-  local sets, ofItem = {}, {}
-  local t = self:Table("tset")
-  for k, r in pairs(t or {}) do
+  local iset = self:Table("iset")
+  for k, r in pairs(iset or {}) do
     local id = tonumber(k)
-    if id and type(r) == "table" and type(r[1]) == "string" and type(r[5]) == "table" then
-      local items = {}
-      for _, it in ipairs(r[5]) do
-        local iid = tonumber(it)
-        if iid then
-          items[#items + 1] = iid
-          ofItem[iid] = id
+    if id and type(r) == "table" and type(r.n) == "string" and type(r.items) == "table" then
+      local existing = sets[id]
+      if existing then
+        if not existing.bonus and type(r.bonus) == "table" then existing.bonus = r.bonus end
+      else
+        local items = {}
+        for _, it in ipairs(r.items) do
+          local iid = tonumber(it)
+          if iid then
+            items[#items + 1] = iid
+            if not ofItem[iid] then ofItem[iid] = id end
+          end
+        end
+        if #items > 0 then
+          sets[id] = { id = id, name = r.n, items = items, bonus = r.bonus }
         end
       end
-      sets[id] = { id = id, name = r[1], items = items }
+    end
+  end
+  if not next(sets) then
+    if C_LootJournal and C_LootJournal.GetItemSets then
+      self.setOfItem = {}
+      return {}
+    end
+    local t = self:Table("tset")
+    for k, r in pairs(t or {}) do
+      local id = tonumber(k)
+      if id and type(r) == "table" and type(r[1]) == "string" and type(r[5]) == "table" then
+        local items = {}
+        for _, it in ipairs(r[5]) do
+          local iid = tonumber(it)
+          if iid then
+            items[#items + 1] = iid
+            ofItem[iid] = id
+          end
+        end
+        sets[id] = { id = id, name = r[1], items = items }
+      end
     end
   end
   self.itemSets, self.setOfItem = sets, ofItem
@@ -2514,26 +2683,108 @@ function ns.SameAppearance(id)
   return out
 end
 
+-- Word-wrap helper shared across Inspector, Classes, and spell panels.
+function ns.TextRows(out, s, width)
+  out = out or {}
+  if type(s) ~= "string" or s == "" then return out end
+  width = width or 84
+  for para in (s .. "\n"):gmatch("(.-)\n") do
+    local line = ""
+    for word in para:gmatch("%S+") do
+      if #line + #word + 1 > width and line ~= "" then
+        out[#out + 1] = line
+        line = word
+      else
+        line = (line == "") and word or (line .. " " .. word)
+      end
+    end
+    out[#out + 1] = line
+  end
+  while #out > 0 and out[#out] == "" do out[#out] = nil end
+  return out
+end
+
+local pendingSpells, spellLoadFrame, spellRefreshQueued = {}, nil, false
+local function watchSpellLoad(id)
+  pendingSpells[id] = true
+  if spellLoadFrame or not CreateFrame then return end
+  local ok, f = pcall(CreateFrame, "Frame")
+  if not ok or not f then return end
+  spellLoadFrame = f
+  pcall(f.RegisterEvent, f, "SPELL_DATA_LOAD_RESULT")
+  f:SetScript("OnEvent", function(_, _, spellID)
+    if not pendingSpells[spellID] then return end
+    pendingSpells[spellID] = nil
+    if not spellRefreshQueued and C_Timer and C_Timer.After then
+      spellRefreshQueued = true
+      C_Timer.After(0.15, function()
+        spellRefreshQueued = false
+        if ns.RefreshPages then ns.RefreshPages() end
+      end)
+    end
+  end)
+end
+
 -- 0.15.1: a spell's description from the game ("Hurls a fiery ball..."),
--- or nil.
-function ns.SpellDescription(id)
+-- falling back to seff's triggered spell when the wrapper aura is blank.
+function ns.SpellDescription(id, depth)
   local fn = C_Spell and C_Spell.GetSpellDescription
   if not fn then return nil end
   local ok, t = pcall(fn, id)
   if ok and type(t) == "string" and t ~= "" then return t end
-  if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, id) end
+  if (depth or 0) == 0 then
+    local se = Data:Table("seff")
+    local list = se and se[id]
+    if type(list) == "table" then
+      for _, rec in ipairs(list) do
+        local trig = type(rec) == "table" and tonumber(rec[4])
+        if trig and trig > 0 and trig ~= id then
+          local sub = ns.SpellDescription(trig, 1)
+          if sub then return sub end
+        end
+      end
+    end
+  end
+  if C_Spell.RequestLoadSpellData then
+    watchSpellLoad(id)
+    pcall(C_Spell.RequestLoadSpellData, id)
+  end
   return nil
 end
 
 -- The set bonus lines ("(2) Set: +10 Stamina.") from a piece's tooltip, or
 -- nil while that piece is still loading. The tooltip greys the bonuses you
 -- don't have; here they keep the tooltip's colours.
+local function bonusFromDb(self, s)
+  if type(s and s.bonus) ~= "table" or #s.bonus == 0 then return nil end
+  local sorted = {}
+  for _, b in ipairs(s.bonus) do
+    if type(b) == "table" and tonumber(b[1]) and tonumber(b[2]) then
+      sorted[#sorted + 1] = { pieces = tonumber(b[1]), spell = tonumber(b[2]) }
+    end
+  end
+  if #sorted == 0 then return nil end
+  table.sort(sorted, function(a, b) return a.pieces < b.pieces end)
+  local out = {}
+  for _, b in ipairs(sorted) do
+    local desc = ns.SpellDescription and ns.SpellDescription(b.spell)
+    if type(desc) ~= "string" or desc == "" then desc = self.SpellName(b.spell) end
+    out[#out + 1] = { string.format("(%d) Set: %s", b.pieces, desc) }
+  end
+  return out
+end
+
 function Data:SetBonuses(id)
   local s = self:ItemSet(id)
   local first = s and s.items[1]
-  if not first then return {}, true end
+  if not first then
+    local dbLines = bonusFromDb(self, s)
+    return dbLines or {}, true
+  end
   if ns.ItemCached and not ns.ItemCached(first) then
     if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, first) end
+    local dbLines = bonusFromDb(self, s)
+    if dbLines then return dbLines, true, first end
     return {}, false, first
   end
   local lines = ns.TipLines and ns.TipLines("GetItemByID", first, "SetHyperlink", "item:" .. first) or {}
@@ -2542,14 +2793,47 @@ function Data:SetBonuses(id)
   local out = {}
   for i = 2, #lines do
     local t = lines[i][1]
-    if ns.IsRetrieving and ns.IsRetrieving(t) then return {}, false, first end
+    if ns.IsRetrieving and ns.IsRetrieving(t) then
+      local dbLines = bonusFromDb(self, s)
+      if dbLines then return dbLines, true, first end
+      return {}, false, first
+    end
     if t:find(prefix, 1, true) then out[#out + 1] = lines[i] end
+  end
+  if #out == 0 then
+    local dbLines = bonusFromDb(self, s)
+    if dbLines then return dbLines, true, first end
   end
   return out, true, first
 end
 
 -- ---------------------------------------------------------------------------
 -- normalised records
+
+local function mergeQsrc(self, id, giver)
+  local raw = row(self:Table("qsrc"), id)
+  if type(raw) ~= "table" then return giver, {} end
+  local seenN, seenO, g, objs = {}, {}, {}, {}
+  for _, n in ipairs(giver or {}) do
+    if not seenN[n] then seenN[n] = true; g[#g + 1] = n end
+  end
+  for _, v in ipairs(raw) do
+    if type(v) == "string" then
+      local c = tonumber(v:match("^c(%d+)$"))
+      if c and not seenN[c] then
+        seenN[c] = true
+        g[#g + 1] = c
+      else
+        local o = tonumber(v:match("^o(%d+)$"))
+        if o and not seenO[o] then
+          seenO[o] = true
+          objs[#objs + 1] = o
+        end
+      end
+    end
+  end
+  return g, objs
+end
 
 -- extra = true also merges what the Questie database knows (pages only, not
 -- the browser indexes: those read thousands of records).
@@ -2559,10 +2843,11 @@ function Data:Quest(id, extra)
   if r == nil then
     if not qq then return nil end
     -- Only Questie knows this quest.
+    local g, objs = mergeQsrc(self, id, qq.startNpcs)
     local q = {
       id = id, name = type(qq.name) == "string" and qq.name or ("Quest " .. id),
       level = qq.level or 0, minLevel = math.max(qq.minLevel or 1, 1), zone = qq.zone,
-      giver = qq.startNpcs, ender = qq.endNpcs, rewards = {},
+      giver = g, ender = qq.endNpcs, startObjects = objs, rewards = {},
       prev = qq.preSingle[1], next = qq.next, questie = qq,
     }
     q.zoneName, q.mapName = self:ZoneInfo(q.zone)
@@ -2593,10 +2878,40 @@ function Data:Quest(id, extra)
     if q.zone == nil then q.zone = qq.zone end
     q.questie = qq
   end
+  q.giver, q.startObjects = mergeQsrc(self, id, q.giver)
   -- No minimum level means the quest can be taken from level 1.
   if q.minLevel <= 0 then q.minLevel = 1 end
   q.zoneName, q.mapName = self:ZoneInfo(q.zone)
   return q
+end
+
+-- Ordered linear quest chain passing through id (prev... -> id -> ...next).
+function Data:QuestChain(id)
+  local seen = { [id] = true }
+  local prev, cur, step = {}, id, 0
+  while step < 25 do
+    step = step + 1
+    local q = self:Quest(cur, true)
+    local p = q and q.prev
+    if not p or p <= 0 or seen[p] then break end
+    seen[p] = true
+    table.insert(prev, 1, p)
+    cur = p
+  end
+  local chain = {}
+  for _, p in ipairs(prev) do chain[#chain + 1] = p end
+  chain[#chain + 1] = id
+  cur, step = id, 0
+  while step < 25 do
+    step = step + 1
+    local q = self:Quest(cur, true)
+    local n = q and q.next
+    if not n or n <= 0 or seen[n] then break end
+    seen[n] = true
+    chain[#chain + 1] = n
+    cur = n
+  end
+  return chain
 end
 
 function Data:Item(id)
@@ -2703,6 +3018,80 @@ function Data:PetBySpell(spell)
   end
   local hit = self.petSpells[spell]
   if hit then return hit[1], hit[2] end
+end
+
+-- Nearest sub-zone name on uiMap ui for normalized coordinates (u, v in 0..1),
+-- using ForeverDB.zsub (0..1000 coords), or nil.
+function Data:SubZoneAt(ui, u, v)
+  if not (ui and u and v) then return nil end
+  local zt = self:Table("zsub")
+  local subs = zt and zt[tonumber(ui) or ui]
+  if type(subs) ~= "table" then return nil end
+  local tu, tv = u * 1000, v * 1000
+  local bestName, bestD = nil, 8100 -- within ~9% of map width
+  for name, pts in pairs(subs) do
+    if type(pts) == "table" then
+      for i = 1, #pts - 1, 2 do
+        local x, y = tonumber(pts[i]), tonumber(pts[i + 1])
+        if x and y then
+          local dx, dy = x - tu, y - tv
+          local d = dx * dx + dy * dy
+          if d < bestD then bestName, bestD = name, d end
+        end
+      end
+    end
+  end
+  return bestName
+end
+
+local PET_TYPES = {
+  "Humanoid", "Dragonkin", "Flying", "Undead", "Critter",
+  "Magic", "Elemental", "Beast", "Aquatic", "Mechanical",
+}
+
+function Data:PetInfo(itemId)
+  local id = tonumber(itemId)
+  if not id then return nil end
+  if not self.petByItem then
+    local m = {}
+    for sp, items in pairs(self:Table("bpitem") or {}) do
+      local species = tonumber(sp)
+      if species and type(items) == "table" then
+        for _, it in ipairs(items) do
+          local iid = tonumber(it)
+          if iid and not m[iid] then m[iid] = species end
+        end
+      end
+    end
+    self.petByItem = m
+  end
+  local species = self.petByItem[id]
+  local creature, spell
+  if not species then
+    for _, sp in ipairs(self:ItemSpells(id)) do
+      local s, c = self:PetBySpell(sp)
+      if s then species, creature, spell = s, c, sp break end
+    end
+  end
+  local PJ = _G.C_PetJournal
+  if not species and PJ and PJ.GetPetInfoByItemID then
+    local r = { pcall(PJ.GetPetInfoByItemID, id) }
+    if r[1] and r[2] then
+      species = tonumber(r[14]) or tonumber(r[13])
+      creature = tonumber(r[5]) or creature
+    end
+  end
+  if not species then return nil end
+  local rowB = row(self:Table("bpet"), species)
+  local ps = self:Table("petstats")
+  local pt = type(rowB) == "table" and tonumber(rowB[4])
+  return {
+    species = species,
+    creature = creature or (type(rowB) == "table" and tonumber(rowB[1])) or nil,
+    spell = spell or (type(rowB) == "table" and tonumber(rowB[2])) or nil,
+    petType = pt and PET_TYPES[pt] or nil,
+    hasStats = ps and ps[species] ~= nil or false,
+  }
 end
 
 -- forever-db item records carry no skill fields. A recipe item's rank comes
@@ -2832,6 +3221,34 @@ local STAT_KEYS = {
   sta = "ITEM_MOD_STAMINA_SHORT", int = "ITEM_MOD_INTELLECT_SHORT", spi = "ITEM_MOD_SPIRIT_SHORT",
   dps = "ITEM_MOD_DAMAGE_PER_SECOND_SHORT",
 }
+function Data:ItemPrice(id)
+  local ip = self:Table("iprice")
+  local r = ip and ip[id]
+  if type(r) ~= "table" then return nil, nil end
+  local buy = tonumber(r[1])
+  local sell = tonumber(r[2])
+  return (buy and buy > 0) and buy or nil, (sell and sell > 0) and sell or nil
+end
+
+function Data:VendorLimit(npcId, itemId)
+  local vl = self:Table("vlim")
+  local n = vl and vl[npcId]
+  local r = type(n) == "table" and n[itemId]
+  if type(r) ~= "table" then return nil end
+  return { stock = tonumber(r[1]) or 1, restock = tonumber(r[2]) or 0 }
+end
+
+function Data:IsToy(id)
+  local t = self:Table("toy")
+  return t and t[id] ~= nil or false
+end
+
+function Data:ItemDisplay(id)
+  local t = self:Table("idis")
+  local v = t and tonumber(t[id])
+  return (v and v > 0) and v or nil
+end
+
 function Data:ItemStats(id)
   self.itemStats = self.itemStats or {}
   local s = self.itemStats[id]
@@ -2853,6 +3270,10 @@ function Data:ItemStats(id)
     sell = ok and tonumber(sell) or nil
     s.sell = (sell and sell > 0) and sell or nil
   end
+  if not s.sell then
+    local _, dbSell = self:ItemPrice(id)
+    if dbSell then s.sell = dbSell end
+  end
   self.itemStats[id] = s
   return s
 end
@@ -2865,6 +3286,18 @@ function Data:ItemDetail(id)
     slot = INV_TYPES[inv or -1],
     qualityName = QUALITY_NAMES[item and item.quality or 1] or "Common",
     sources = self:ItemSources(id),
+  }
+end
+
+function Data:QuestFlags(id)
+  local qwk = self:Table("qwk")
+  local qgone = self:Table("qgone")
+  local qrep = self:Table("qreplaced")
+  local repBy = qrep and tonumber(qrep[id])
+  return {
+    weekly = qwk and qwk[id] ~= nil or false,
+    gone = qgone and qgone[id] ~= nil or false,
+    replacedBy = (repBy and repBy > 0) and repBy or nil,
   }
 end
 
@@ -2890,6 +3323,8 @@ function Data:QuestDetail(id)
     xp = num(w[2]),
     choice = itemEntries(w[3]),
     fixed = itemEntries(w[4]),
+    rep = self:QuestRep(id),
+    flags = self:QuestFlags(id),
   }
 end
 
@@ -3545,6 +3980,67 @@ function Data:ClassSpells()
   return self.classSpells
 end
 
+-- Class talent trees and talent nodes from ForeverDB ttab + talent.
+function Data:ClassTalents()
+  if self.classTalents then return self.classTalents end
+  local byClass, bySpell = {}, {}
+  local classByBit, tabsById = {}, {}
+  for _, c in ipairs(Data.CLASSES) do
+    classByBit[2 ^ (c.id - 1)] = c
+    byClass[c.id] = { class = c, count = 0, trees = {} }
+  end
+  for tid, r in pairs(self:Table("ttab") or {}) do
+    local tabId = tonumber(tid)
+    local c = tabId and type(r) == "table" and classByBit[num(r.cls)]
+    if c then
+      local tr = { id = tabId, name = r.n or ("Tab " .. tabId), icon = r.icon, order = num(r.order),
+                   class = c.id, talents = {} }
+      local ce = byClass[c.id]
+      ce.trees[#ce.trees + 1] = tr
+      tabsById[tabId] = tr
+    end
+  end
+  for tid, r in pairs(self:Table("talent") or {}) do
+    local talId = tonumber(tid)
+    local tr = talId and type(r) == "table" and tabsById[num(r.tab)]
+    local ranks = tr and type(r.ranks) == "table" and r.ranks
+    if tr and ranks and #ranks > 0 then
+      local cleanRanks = {}
+      for _, s in ipairs(ranks) do
+        local sid = tonumber(s)
+        if sid and sid > 0 then cleanRanks[#cleanRanks + 1] = sid end
+      end
+      if #cleanRanks > 0 then
+        local tal = {
+          id = talId, tab = tr.id, class = tr.class, treeName = tr.name,
+          tier = num(r.tier) + 1, col = num(r.col) + 1,
+          ranks = cleanRanks, top = cleanRanks[#cleanRanks],
+          name = Data.SpellName(cleanRanks[1]),
+          icon = Data.SpellIcon(cleanRanks[1]) or tr.icon,
+        }
+        tr.talents[#tr.talents + 1] = tal
+        byClass[tr.class].count = byClass[tr.class].count + 1
+        for _, sid in ipairs(cleanRanks) do bySpell[sid] = tal end
+      end
+    end
+  end
+  for _, ce in pairs(byClass) do
+    table.sort(ce.trees, function(a, b)
+      if a.order ~= b.order then return a.order < b.order end
+      return a.name < b.name
+    end)
+    for _, tr in ipairs(ce.trees) do
+      table.sort(tr.talents, function(a, b)
+        if a.tier ~= b.tier then return a.tier < b.tier end
+        if a.col ~= b.col then return a.col < b.col end
+        return a.name < b.name
+      end)
+    end
+  end
+  self.classTalents = { byClass = byClass, bySpell = bySpell }
+  return self.classTalents
+end
+
 -- { [classId] = { npc.. } }, and the level a class trainer teaches up to.
 function Data:ClassTrainers()
   if self.classTrainers then return self.classTrainers end
@@ -3635,6 +4131,71 @@ function Data:NpcSummary(id)
   }
 end
 
+local SVC_NAMES = {
+  v = "Vendor", r = "Repair", t = "Trainer", f = "Flight Master",
+  i = "Innkeeper", b = "Banker", a = "Auctioneer", s = "Stable Master",
+}
+
+function Data:NpcType(id)
+  local ct = self:Table("ctype")
+  local r = ct and ct[id]
+  return type(r) == "table" and type(r[1]) == "string" and r[1] or nil
+end
+
+function Data:NpcServices(id)
+  local nsvc = self:Table("nsvc")
+  local s = nsvc and nsvc[id]
+  if type(s) ~= "string" or s == "" then return {} end
+  local out = {}
+  for i = 1, #s do
+    local label = SVC_NAMES[s:sub(i, i)]
+    if label then out[#out + 1] = label end
+  end
+  return out
+end
+
+function Data:NpcEvents(id)
+  local ne = self:Table("nevent")
+  local ge = self:Table("gevent")
+  local list = ne and ne[id]
+  if type(list) ~= "table" then return {} end
+  local out = {}
+  for _, evId in ipairs(list) do
+    local name = ge and ge[evId]
+    if type(name) == "string" and name ~= "" then out[#out + 1] = name end
+  end
+  return out
+end
+
+function Data:TrainerSpells(npcId)
+  local tr = self:Table("trainer")
+  local r = tr and tr[npcId]
+  if type(r) ~= "table" or type(r.s) ~= "table" then return nil end
+  local ts = self:Table("tspell")
+  local list = {}
+  for sk, v in pairs(r.s) do
+    local sid = tonumber(sk)
+    if sid and type(v) == "table" then
+      local info = ts and ts[sid]
+      list[#list + 1] = {
+        id = sid,
+        cost = tonumber(v[1]) or 0,
+        reqSkill = tonumber(v[2]) or 0,
+        reqRank = tonumber(v[3]) or 0,
+        reqLevel = tonumber(v[4]) or 0,
+        name = (type(info) == "table" and type(info.n) == "string") and info.n or nil,
+        learn = (type(info) == "table") and tonumber(info.learn) or nil,
+        item = (type(info) == "table") and tonumber(info.item) or nil,
+      }
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.reqLevel ~= b.reqLevel then return a.reqLevel < b.reqLevel end
+    return a.id < b.id
+  end)
+  return list
+end
+
 function Data:Npc(id)
   local r = row(self:Table("npc"), id)
   if r == nil then return nil end
@@ -3650,6 +4211,7 @@ function Data:Npc(id)
     minLevel = num(field(r, "npc", "minLv")),
     maxLevel = num(field(r, "npc", "maxLv")),
     rank = type(rank) == "string" and rank or "",
+    npcType = self:NpcType(id),
     starts = starts,
     ends = ends,
     drops = self:Relation("drop").byEntity[id] or {},
@@ -3657,14 +4219,15 @@ function Data:Npc(id)
     faction = self:NpcFaction(id),
     zoneName = (self:NpcZone(id)),
     mapName = select(2, self:NpcZone(id)),
-    services = {},
+    services = self:NpcServices(id),
+    events = self:NpcEvents(id),
   }
   local qn = ns.Questie:Npc(id)
   if qn then
     local U = ns.Questie.Union
     n.starts = U(n.starts, qn.starts)
     n.ends = U(n.ends, qn.ends)
-    n.services = qn.services
+    if #n.services == 0 then n.services = qn.services end
     n.faction = qn.friendly
     if (type(n.subtitle) ~= "string" or n.subtitle == "") and type(qn.subName) == "string" then n.subtitle = qn.subName end
     if n.zoneName == "Unknown location" and qn.zone then n.zoneName, n.mapName = self:ZoneInfo(qn.zone) end
@@ -3698,7 +4261,7 @@ function Data:Name(kind, id)
     if kind == "zone" then
       label = self:UiMapName(id)
     elseif kind == "faction" then
-      label = ns.Questie.FactionName(id)
+      label = self:FactionName(id)
     elseif kind == "set" then
       local s = self:ItemSet(id)
       label = s and s.name
@@ -3709,8 +4272,85 @@ function Data:Name(kind, id)
   return prefix .. " " .. tostring(id)
 end
 
+function Data:ItemDisenchant(id)
+  local item = self:Item(id)
+  if not item or (item.classId ~= 2 and item.classId ~= 4) then return {} end
+  local q, ilvl = item.quality or 0, item.itemLevel or 0
+  if q < 2 or q > 4 or ilvl <= 0 then return {} end
+  local drule = self:Table("drule")
+  local dloot = self:Table("dloot")
+  if not (drule and dloot) then return {} end
+  local lootId
+  for _, r in pairs(drule) do
+    if type(r) == "table" and r[1] == item.classId and (r[2] == -1 or r[2] == item.subclassId)
+        and r[3] == q and ilvl >= (r[4] or 0) and ilvl <= (r[5] or 0) then
+      lootId = r[6]
+      break
+    end
+  end
+  local entries = lootId and dloot[lootId]
+  if type(entries) ~= "table" then return {} end
+  local out = {}
+  for _, e in ipairs(entries) do
+    if type(e) == "table" and tonumber(e[1]) then
+      out[#out + 1] = {
+        id = tonumber(e[1]),
+        chance = tonumber(e[2]) or 0,
+        min = tonumber(e[3]) or 1,
+        max = tonumber(e[4]) or 1,
+      }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.chance ~= b.chance then return a.chance > b.chance end
+    return a.id < b.id
+  end)
+  return out
+end
+
+function Data:ItemContainers()
+  if self.itemContainers then return self.itemContainers end
+  local byC, ch, byI, ich = {}, {}, {}, {}
+  local t = self:Table("idrop")
+  for ik, list in pairs(t or {}) do
+    local item = tonumber(ik)
+    if item and type(list) == "table" then
+      for i = 1, #list, 2 do
+        local cid, c = tonumber(list[i]), tonumber(list[i + 1]) or 0
+        if cid then
+          ch[cid] = ch[cid] or {}
+          if not ch[cid][item] or c > ch[cid][item] then ch[cid][item] = c end
+          ich[item] = ich[item] or {}
+          if not ich[item][cid] or c > ich[item][cid] then ich[item][cid] = c end
+        end
+      end
+    end
+  end
+  for cid, map in pairs(ch) do
+    local items = {}
+    for iid in pairs(map) do items[#items + 1] = iid end
+    table.sort(items, function(a, b)
+      if map[a] ~= map[b] then return map[a] > map[b] end
+      return a < b
+    end)
+    byC[cid] = items
+  end
+  for iid, map in pairs(ich) do
+    local cids = {}
+    for cid in pairs(map) do cids[#cids + 1] = cid end
+    table.sort(cids, function(a, b)
+      if map[a] ~= map[b] then return map[a] > map[b] end
+      return a < b
+    end)
+    byI[iid] = cids
+  end
+  self.itemContainers = { byContainer = byC, chance = ch, byItem = byI, itemChance = ich }
+  return self.itemContainers
+end
+
 function Data:ItemSources(id)
   local od = self:ObjectDrops()
+  local ic = self:ItemContainers()
   local s = {
     dropped = self:Relation("drop").byKey[id] or {},
     dropChance = self:Relation("drop").chance[id] or {},
@@ -3718,7 +4358,10 @@ function Data:ItemSources(id)
     sold = self:Relation("vend").byKey[id] or {},
     objects = od.byItem[id] or {},
     objectChance = od.itemChance[id] or {},
-    containers = {},
+    containers = ic.byItem[id] or {},
+    containerChance = ic.itemChance[id] or {},
+    contains = ic.byContainer[id] or {},
+    containChance = ic.chance[id] or {},
     related = {},
   }
   local qi = ns.Questie:Item(id)
@@ -3729,7 +4372,7 @@ function Data:ItemSources(id)
     s.objects = U(s.objects, qi.objectDrops)
     s.reward = U(s.reward, qi.questRewards)
     s.sold = U(s.sold, qi.vendors)
-    s.containers = qi.containers
+    s.containers = U(s.containers, qi.containers)
     s.related = qi.related
     s.startQuest = qi.startQuest
   end
@@ -3831,6 +4474,57 @@ function Data:ObjectName(id)
   return locName("obj", id, locName("object", id, n))
 end
 
+function Data:ObjectLock(id)
+  for _, tbl in ipairs({ "oskill", "lockpicking", "golock", "chestLock" }) do
+    local t = self:Table(tbl)
+    local v = t and tonumber(t[id])
+    if v and v > 0 then return v end
+  end
+  return nil
+end
+
+function Data:ObjectFocus(id)
+  local sf = self:Table("sfocus")
+  if not sf then return nil end
+  local gf = self:Table("gofocus")
+  local fid = gf and tonumber(gf[id])
+  if fid and sf[fid] then return sf[fid] end
+  if not self.objFocus then
+    local m = {}
+    for fk, objs in pairs(self:Table("sfobj") or {}) do
+      local fnum = tonumber(fk)
+      if fnum and type(objs) == "table" then
+        for _, oid in ipairs(objs) do m[oid] = m[oid] or fnum end
+      end
+    end
+    self.objFocus = m
+  end
+  fid = self.objFocus[id]
+  return fid and sf[fid] or nil
+end
+
+function Data:NpcSpells(id)
+  local t = self:Table("nspell")
+  local raw = t and t[tonumber(id) or id]
+  if type(raw) ~= "table" then return {} end
+  local out = {}
+  for sid, meta in pairs(raw) do
+    local s = tonumber(sid)
+    if s and s > 0 then
+      local name = Data.SpellName(s)
+      if not self:IsUnobtainable("spell", s, name) then
+        local mode = type(meta) == "table" and meta[1] or nil
+        out[#out + 1] = { id = s, name = name, icon = Data.SpellIcon(s), mode = mode }
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+  end)
+  return out
+end
+
 function Data:Object(id)
   local name = self:ObjectName(id)
   local od = self:ObjectDrops()
@@ -3846,6 +4540,8 @@ function Data:Object(id)
     starts = starts,
     ends = ends,
     zones = self:NpcZones(id, "o"),
+    lock = self:ObjectLock(id),
+    focus = self:ObjectFocus(id),
   }
   if qo then
     local U = ns.Questie.Union
@@ -4034,6 +4730,19 @@ function Data:EnsureItemIndex(onProgress, onDone)
   step()
 end
 
+function Data:HideSet(id, s)
+  if ns.db and ns.db.showAll then return false end
+  if self:IsUnobtainable("set", id, s and s.name) then return true end
+  local items = s and s.items
+  if type(items) == "table" and #items > 0 then
+    for _, iid in ipairs(items) do
+      if not self:IsUnobtainable("item", iid) then return false end
+    end
+    return true
+  end
+  return false
+end
+
 -- ---------------------------------------------------------------------------
 -- Search everything: one list of { kind, id, name, low, en } over items,
 -- quests, NPCs and objects, built in the background the first time the
@@ -4077,18 +4786,30 @@ function Data:EnsureSearchIndex(onDone)
       end
     end
     -- Zones, item sets and reputation factions are small lists of their own.
-    local function addNamed(kind, id, name)
+    local function addNamed(kind, id, name, dev)
       if type(name) == "string" and name ~= "" then
-        list[#list + 1] = { kind = kind, id = id, name = name, low = name:lower() }
+        list[#list + 1] = { kind = kind, id = id, name = name, low = name:lower(), dev = dev or nil }
       end
     end
     for _, z in ipairs(self:ZoneList()) do addNamed("zone", z.ui, z.name) end
     -- Dungeons: id is the instance record itself (the journal opens it).
     pcall(self.AttachAtlasLoot, self)
     for _, d in ipairs(self:Dungeons()) do addNamed("dungeon", d, d.name) end
-    for id, s in pairs(self:ItemSets()) do addNamed("set", id, s.name) end
+    for id, s in pairs(self:ItemSets()) do
+      local dev = self:IsUnobtainable("set", id, s.name)
+      if not dev and type(s.items) == "table" and #s.items > 0 then
+        dev = true
+        for _, iid in ipairs(s.items) do
+          if not self:IsUnobtainable("item", iid) then dev = false break end
+        end
+      end
+      addNamed("set", id, s.name, dev)
+    end
     coroutine.yield()
-    for f in pairs(self:FactionQuests()) do addNamed("faction", f, ns.Questie.FactionName(f)) end
+    for f in pairs(self:FactionQuests()) do
+      local fn = self:FactionName(f)
+      addNamed("faction", f, fn, self:IsUnobtainable("faction", f, fn))
+    end
   end)
   local function step()
     if token ~= self.token then

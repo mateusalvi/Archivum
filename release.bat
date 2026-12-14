@@ -47,15 +47,25 @@ if exist "%STAGE%" rmdir /s /q "%STAGE%"
 mkdir "%STAGE%\Archivum"
 if not exist "dist" mkdir "dist"
 
-robocopy "." "%STAGE%\Archivum" /E /XD .git tests ForeverCodex-handoff dist /XF .luacheckrc release.bat HANDOFF.md REDDIT_POST.md CURSEFORGE.md *.zip >nul
+robocopy "." "%STAGE%\Archivum" /E /XD gitignore .git tests ForeverCodex-handoff dist /XF .luacheckrc release.bat HANDOFF.md REDDIT_POST.md CURSEFORGE.md *.zip *.xcf *_Old.tga >nul
 if errorlevel 8 (
-  echo [ERROR] robocopy failed while staging release files.
+  echo [ERROR] robocopy failed while staging Archivum.
+  exit /b 1
+)
+
+if not exist "..\Archivum_Cache" (
+  echo [ERROR] Sibling folder ..\Archivum_Cache not found.
+  exit /b 1
+)
+robocopy "..\Archivum_Cache" "%STAGE%\Archivum_Cache" /E /XD .git >nul
+if errorlevel 8 (
+  echo [ERROR] robocopy failed while staging Archivum_Cache.
   exit /b 1
 )
 
 set "OUTZIP=%CD%\dist\Archivum-%VERSION%.zip"
 if exist "%OUTZIP%" del /f /q "%OUTZIP%"
-powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\Archivum' -DestinationPath '%OUTZIP%' -Force"
+powershell -NoProfile -Command "Compress-Archive -Path '%STAGE%\*' -DestinationPath '%OUTZIP%' -Force"
 if errorlevel 1 (
   echo [ERROR] Failed to create zip archive.
   exit /b 1

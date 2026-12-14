@@ -88,17 +88,19 @@ function Prof:BuildTree()
         p = prof(name)
         local tnode = { key = p.tr.key .. "/who", label = "Trainers", children = {}, zones = {}, count = 0 }
         for _, npc in ipairs(list) do
-          local zname, zmap = ns.Data:NpcZone(npc)
-          local zk = zname .. " (" .. zmap .. ")"
-          local z = tnode.zones[zk]
-          if not z then
-            z = { key = tnode.key .. "/" .. zk, label = zk, children = {}, count = 0 }
-            tnode.zones[zk] = z
-            tnode.children[#tnode.children + 1] = z
+          if (ns.db and ns.db.showAll) or not ns.Data:IsUnobtainable("npc", npc) then
+            local zname, zmap = ns.Data:NpcZone(npc)
+            local zk = zname .. " (" .. zmap .. ")"
+            local z = tnode.zones[zk]
+            if not z then
+              z = { key = tnode.key .. "/" .. zk, label = zk, children = {}, count = 0 }
+              tnode.zones[zk] = z
+              tnode.children[#tnode.children + 1] = z
+            end
+            z.children[#z.children + 1] = { key = "npc:" .. npc .. "@" .. skill, kind = "npc", id = npc,
+                                            label = ns.Data:Name("npc", npc), color = C.link }
+            z.count, tnode.count = z.count + 1, tnode.count + 1
           end
-          z.children[#z.children + 1] = { key = "npc:" .. npc .. "@" .. skill, kind = "npc", id = npc,
-                                          label = ns.Data:Name("npc", npc), color = C.link }
-          z.count, tnode.count = z.count + 1, tnode.count + 1
         end
         table.sort(tnode.children, function(a, b) return a.label < b.label end)
         for _, z in ipairs(tnode.children) do table.sort(z.children, function(a, b) return a.label < b.label end) end
@@ -109,7 +111,8 @@ function Prof:BuildTree()
         local sname = ns.Data.SpellName(r.id)
         -- Skill-up colour for you (nil when you don't have the profession).
         local color = ns.Progress.RecipeColor(skill, r.yellowAt, r.greyAt)
-        local keep = not ns.db.skillUpsOnly or (color and color ~= "grey")
+        local keep = (not ns.db.skillUpsOnly or (color and color ~= "grey"))
+          and ((ns.db and ns.db.showAll) or not ns.Data:IsUnobtainable("spell", r.id, sname))
         if keep and (f == "" or sname:lower():find(f, 1, true)) then
           p = p or prof(name)
           local label, order = band(r.rank)

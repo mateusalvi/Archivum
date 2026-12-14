@@ -32,6 +32,7 @@ function F:ActiveCount()
   local n = 0
   if s.myLevel or s.minLevel > 0 or s.maxLevel < MAX_LEVEL then n = n + 1 end
   if s.uncollected then n = n + 1 end
+  if s.collectible then n = n + 1 end
   if s.usable then n = n + 1 end
   if s.bind ~= "all" then n = n + 1 end
   for _, q in ipairs(QUALITIES) do
@@ -207,6 +208,12 @@ function F:Pass(it)
   end
   if s.usable and not self:Usable(it) then return false end
   if s.uncollected and self.HasTransmogApi() and self:Appearance(it.id) ~= "missing" then return false end
+  if s.collectible then
+    local fn = ns.Progress and ns.Progress.ItemCollected
+    local ck, have
+    if fn then ck, have = fn(it.id) end
+    if not ck or have then return false end
+  end
   if s.bind ~= "all" and self:BindType(it.id) ~= s.bind then return false end
   return true
 end
@@ -214,7 +221,8 @@ end
 -- Drop cached answers when the player changes.
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED", "TRANSMOG_COLLECTION_UPDATED",
-                     "TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_SOURCE_REMOVED" }) do
+                     "TRANSMOG_COLLECTION_SOURCE_ADDED", "TRANSMOG_COLLECTION_SOURCE_REMOVED",
+                     "NEW_MOUNT_ADDED", "NEW_TOY_ADDED", "PET_JOURNAL_LIST_UPDATE" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:SetScript("OnEvent", function(_, event)
@@ -294,7 +302,7 @@ function F:CreateButton(parent, onChange)
   local btn = ns.Button(parent, "Filters", 96, 24)
   local popup = ns.DialogPanel(parent)
   self.popup, self.button = popup, btn
-  popup:SetSize(252, 418)
+  popup:SetSize(252, 444)
   -- 0.16: drops down from under its button, always in the same place.
   popup:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
   popup:SetFrameStrata("DIALOG")
@@ -376,12 +384,19 @@ function F:CreateButton(parent, onChange)
   end)
   unc:SetScript("OnLeave", ns.HideTooltip)
 
+  local colCb = ns.Checkbox(popup, "Uncollected mounts, pets & toys", s.collectible, function(on)
+    s.collectible = on
+    changed()
+  end)
+  colCb:SetWidth(220)
+  colCb:SetPoint("TOPLEFT", unc, "BOTTOMLEFT", 0, -2)
+
   local use = ns.Checkbox(popup, "Usable by my class", s.usable, function(on)
     s.usable = on
     changed()
   end)
   use:SetWidth(220)
-  use:SetPoint("TOPLEFT", unc, "BOTTOMLEFT", 0, -2)
+  use:SetPoint("TOPLEFT", colCb, "BOTTOMLEFT", 0, -2)
 
   -- Rarity: check boxes named in the quality's colour, as in the Auction
   -- House filter list; two per row.
@@ -419,6 +434,7 @@ function F:CreateButton(parent, onChange)
     lo:SetEnabled(true)
     hi:SetEnabled(true)
     unc:SetChecked(false)
+    colCb:SetChecked(false)
     use:SetChecked(false)
     for _, c in ipairs(chips) do c:Paint() end
     bindBtn:Refresh()

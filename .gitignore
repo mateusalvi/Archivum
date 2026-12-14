@@ -7,6 +7,8 @@ tests/
 
 # Old stretched parchment, kept locally for reference
 Media/Parchment.tga
+Media/Title.xcf
+Media/Title_Old.tga
 
 # Release builds and OS clutter
 *.zip

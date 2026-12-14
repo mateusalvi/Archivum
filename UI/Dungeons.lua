@@ -53,66 +53,184 @@ syncDungeonInk()
 local EJ = "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-"
 local ART = {
   [389] = { "RagefireChasm" }, [43] = { "WailingCaverns" }, [36] = { "Deadmines", "TheDeadmines" },
-  [33] = { "ShadowfangKeep" }, [48] = { "BlackfathomDeeps" }, [34] = { "StormwindStockades", "TheStockade" },
+  [33] = { "ShadowfangKeep" }, [48] = { "BlackfathomDeeps" },
+  [34] = { "StormwindStockades", "TheStockade", "Stockades" },
   [90] = { "Gnomeregan" }, [47] = { "RazorfenKraul" }, [189] = { "ScarletMonastery" },
   [129] = { "RazorfenDowns" }, [70] = { "Uldaman" }, [209] = { "ZulFarrak" }, [349] = { "Maraudon" },
   [109] = { "SunkenTemple", "TempleofAtalHakkar" }, [230] = { "BlackrockDepths" },
-  [229] = { "BlackrockSpire", "LowerBlackrockSpire" }, [429] = { "DireMaul" }, [289] = { "Scholomance" },
-  [329] = { "Stratholme" }, [409] = { "MoltenCore" }, [249] = { "OnyxiasLair" }, [469] = { "BlackwingLair" },
-  [309] = { "ZulGurub" }, [509] = { "RuinsofAhnQiraj" }, [531] = { "TempleofAhnQiraj" }, [533] = { "Naxxramas" },
+  [229] = { "BlackrockSpire", "LowerBlackrockSpire", "UpperBlackrockSpire" },
+  [429] = { "DireMaul" }, [289] = { "Scholomance" }, [329] = { "Stratholme" },
+  [409] = { "MoltenCore" }, [249] = { "OnyxiasLair", "Onyxia" }, [469] = { "BlackwingLair" },
+  [309] = { "ZulGurub", "ZulGurubClassic" },
+  [509] = { "AhnQirajRuins", "RuinsofAhnQiraj", "RuinsOfAhnQiraj" },
+  [531] = { "AhnQirajTemple", "TempleofAhnQiraj", "TempleOfAhnQiraj" },
+  [533] = { "Naxxramas" },
 }
+local ART_BY_NAME = {
+  mounthyjal = { "HyjalPast", "MountHyjal", "TheBattleforMountHyjal", "CavernsOfTime" },
+  cityofdalaran = { "VioletHold", "TheVioletHold" },
+  karazhan = { "Karazhan" },
+  karazhancrypts = { "Karazhan" },
+}
+local function normArtName(s)
+  return type(s) == "string" and s:lower():gsub("[^%w]", "") or ""
+end
 
--- The journal art is a 256x128 file holding a 174x96 picture. cropTo puts
--- the part of it with the aspect w/h on tex: cropped, never squashed.
+-- The journal art is a 256x128 file holding a 174x96 picture. cropUV returns
+-- (u0, u1, v0, v1) with aspect = width / height: cropped, never squashed.
 local ART_U, ART_V = 0.68, 0.75
-local function cropTo(tex, aspect)
+local function cropUV(aspect, isLoadScreen)
+  if isLoadScreen then
+    local u0, u1 = 0.06, 0.94
+    local pic = 1.78
+    if not aspect or aspect <= 0 or math.abs(aspect - pic) < 0.01 then
+      return u0, u1, 0.14, 0.86
+    elseif aspect < pic then
+      local u = 0.72 * aspect / pic
+      local m = (u0 + u1 - u) / 2
+      return m, m + u, 0.14, 0.86
+    else
+      local v = math.min(0.88, (u1 - u0) * pic / aspect)
+      local v0 = (1 - v) / 2
+      return u0, u1, v0, v0 + v
+    end
+  end
   local pic = (ART_U * 256) / (ART_V * 128)
   if not aspect or aspect <= 0 or math.abs(aspect - pic) < 0.01 then
-    tex:SetTexCoord(0, ART_U, 0, ART_V)
+    return 0, ART_U, 0, ART_V
   elseif aspect < pic then
     local u = ART_V * 128 * aspect / 256
     local u0 = (ART_U - u) / 2
-    tex:SetTexCoord(u0, u0 + u, 0, ART_V)
+    return u0, u0 + u, 0, ART_V
   else
     local v = ART_U * 256 / aspect / 128
     local v0 = (ART_V - v) / 2
-    tex:SetTexCoord(0, ART_U, v0, v0 + v)
+    return 0, ART_U, v0, v0 + v
   end
 end
 
--- Puts the instance's art on tex (cropped to the picture, and to `aspect`
--- = width / height when given); true when the client has the file. The
--- file found is remembered on the instance.
-function D.SetArt(tex, d, aspect)
+local function fallbackThumb(texL, d, texR)
+  local al = d and d.al and d.al[1]
+  local boss = al and al.bosses and al.bosses[1]
+  if boss and boss.display and _G.SetPortraitTextureFromCreatureDisplayID then
+    local ok = pcall(_G.SetPortraitTextureFromCreatureDisplayID, texL, boss.display)
+    if ok then
+      if texR then
+        pcall(_G.SetPortraitTextureFromCreatureDisplayID, texR, boss.display)
+        texL:SetTexCoord(0.08, 0.50, 0.28, 0.72)
+        texR:SetTexCoord(0.50, 0.92, 0.28, 0.72)
+      else
+        texL:SetTexCoord(0.08, 0.92, 0.22, 0.78)
+      end
+      return true
+    end
+  end
+  return false
+end
+
+local LOADSCREEN = "Interface\\Glues\\LoadingScreens\\LoadScreen"
+local LOAD_BY_MAP = {
+  [389] = { "RagefireChasm", "Orgrimmar" },
+  [43]  = { "WailingCaverns" },
+  [36]  = { "Deadmines", "TheDeadmines" },
+  [33]  = { "ShadowfangKeep" },
+  [48]  = { "BlackfathomDeeps" },
+  [34]  = { "TheStockade", "Stockades", "Stormwind" },
+  [90]  = { "Gnomeregan" },
+  [47]  = { "RazorfenKraul" },
+  [189] = { "ScarletMonastery" },
+  [129] = { "RazorfenDowns" },
+  [70]  = { "Uldaman" },
+  [209] = { "ZulFarrak" },
+  [349] = { "Maraudon" },
+  [109] = { "SunkenTemple", "TempleOfAtalHakkar" },
+  [230] = { "BlackrockDepths" },
+  [229] = { "BlackrockSpire" },
+  [429] = { "DireMaul" },
+  [289] = { "Scholomance" },
+  [329] = { "Stratholme" },
+  [409] = { "MoltenCore" },
+  [249] = { "OnyxiaLair", "OnyxiasLair" },
+  [469] = { "BlackwingLair" },
+  [309] = { "ZulGurub" },
+  [509] = { "RuinsOfAhnQiraj", "AhnQirajRuins", "AhnQiraj" },
+  [531] = { "AhnQiraj", "TempleOfAhnQiraj", "AhnQirajTemple" },
+  [533] = { "Naxxramas" },
+}
+local LOAD_BY_NAME = {
+  mounthyjal = { "Hyjal", "MountHyjal", "CavernsOfTime", "Kalimdor" },
+  barrowdeepsraid = { "BarrowDeeps", "BarrowDeepsRaid", "Kalimdor" },
+  cityofdalaran = { "Dalaran", "VioletHold", "EasternKingdoms" },
+  hallofthanes = { "HallOfThanes", "Ironforge" },
+  excavationsitewetlands = { "Wetlands", "EasternKingdoms" },
+  thedrownedcity = { "DrownedCity", "Stranglethorn", "EasternKingdoms" },
+  kroldokstronghold = { "KroldokStronghold", "Kalimdor" },
+  alcazprison = { "AlcazPrison", "AlcazIsland", "Kalimdor" },
+  blackmawhold = { "BlackmawHold", "Azshara", "Kalimdor" },
+  shapersterrace = { "ShapersTerrace", "UngoroCrater", "Kalimdor" },
+  karazhan = { "Karazhan" },
+  karazhancrypts = { "KarazhanCrypts", "Karazhan" },
+}
+
+local function applyArt(texL, texR, file, aspect, isLoadScreen)
+  local u0, u1, v0, v1 = cropUV(aspect, isLoadScreen)
+  texL:SetTexture(file)
+  if texR then
+    local uMid = (u0 + u1) / 2
+    texL:SetTexCoord(u0, uMid, v0, v1)
+    texR:SetTexture(file)
+    texR:SetTexCoord(uMid, u1, v0, v1)
+  else
+    texL:SetTexCoord(u0, u1, v0, v1)
+  end
+end
+
+local function tryTexture(tex, path)
+  local ok = pcall(tex.SetTexture, tex, path)
+  local fid = ok and tex.GetTextureFileID and tex:GetTextureFileID()
+  return ok and (not tex.GetTextureFileID or (tonumber(fid) or 0) > 0)
+end
+
+-- Puts the instance's art on texL (and texR when split for a 0->1->0 fade),
+-- cropped to aspect without stretching. True when the client has the file.
+function D.SetArt(texL, d, aspect, texR)
   if d and d.artFile then
-    tex:SetTexture(d.artFile)
-    cropTo(tex, aspect)
+    applyArt(texL, texR, d.artFile, aspect, d.artLoadScreen)
     return true, d.artFile
   end
   if d and d.artFile == false then
-    tex:SetTexture(nil)
-    return false
+    return fallbackThumb(texL, d, texR)
   end
-  local names = d and d.map and ART[d.map]
-  for _, n in ipairs(names or {}) do
-    local ok = pcall(tex.SetTexture, tex, EJ .. n)
-    local fid = ok and tex.GetTextureFileID and tex:GetTextureFileID()
-    if ok and (not tex.GetTextureFileID or (tonumber(fid) or 0) > 0) then
-      if d then d.artFile = EJ .. n end
-      cropTo(tex, aspect)
+  local norm = d and normArtName(d.dngName or d.name) or ""
+  -- Primary: client loading screen art (wide landscape).
+  local lnames = (d and d.map and LOAD_BY_MAP[d.map]) or (norm ~= "" and LOAD_BY_NAME[norm])
+  for _, n in ipairs(lnames or {}) do
+    if tryTexture(texL, LOADSCREEN .. n) then
+      if d then d.artFile = LOADSCREEN .. n; d.artLoadScreen = true end
+      applyArt(texL, texR, LOADSCREEN .. n, aspect, true)
       return true, n
     end
   end
-  -- 0.16: the dungeon journal's own button art (same 256x128 layout).
+  -- Fallbacks: UI-EJ-DUNGEONBUTTON-*, JournalArt, then boss portrait / skull.
+  local names = (d and d.map and ART[d.map]) or (norm ~= "" and ART_BY_NAME[norm])
+  for _, n in ipairs(names or {}) do
+    if tryTexture(texL, EJ .. n) then
+      if d then d.artFile = EJ .. n; d.artLoadScreen = false end
+      applyArt(texL, texR, EJ .. n, aspect, false)
+      return true, n
+    end
+  end
   local okJ, fid = pcall(ns.Data.JournalArt, ns.Data, d)
   fid = okJ and fid or nil
-  if fid and pcall(tex.SetTexture, tex, fid) then
-    d.artFile = fid
-    cropTo(tex, aspect)
+  if fid and pcall(texL.SetTexture, texL, fid) then
+    if d then d.artFile = fid; d.artLoadScreen = false end
+    applyArt(texL, texR, fid, aspect, false)
     return true, fid
   end
-  tex:SetTexture(nil)
   if d then d.artFile = false end
+  if fallbackThumb(texL, d, texR) then return true end
+  texL:SetTexture(nil)
+  if texR then texR:SetTexture(nil) end
   return false
 end
 
@@ -339,7 +457,7 @@ end
 
 local function dungeonRow(list, _)
   local r = CreateFrame("Button", nil, list)
-  r:SetHeight(40)
+  r:SetHeight(66)
   r.sel = r:CreateTexture(nil, "BACKGROUND")
   r.sel:SetAllPoints()
   r.sel:SetColorTexture(1, 1, 1, 1)
@@ -355,23 +473,30 @@ local function dungeonRow(list, _)
   line:SetPoint("BOTTOMLEFT")
   line:SetPoint("BOTTOMRIGHT")
   line:SetColorTexture(0.12, 0.12, 0.12, 1)
-  -- Thumbnail: the journal art in a thin gold frame, or a plain tile.
-  r.frame = r:CreateTexture(nil, "BORDER", nil, 1)
-  r.frame:SetSize(54, 32)
-  r.frame:SetPoint("LEFT", 4, 0)
-  r.frame:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
-  r.tile = r:CreateTexture(nil, "ARTWORK")
-  r.tile:SetSize(52, 30)
-  r.tile:SetPoint("CENTER", r.frame, "CENTER")
-  r.tile:SetColorTexture(0.17, 0.12, 0.06, 1)
-  r.thumb = r:CreateTexture(nil, "ARTWORK", nil, 1)
-  r.thumb:SetAllPoints(r.tile)
-  r.mark = r:CreateTexture(nil, "ARTWORK", nil, 2)
-  r.mark:SetSize(16, 16)
+  -- Wide fading thumbnail (0 -> 1 -> 0 alpha, centered pivot, no stretch).
+  r.tile = CreateFrame("Frame", nil, r)
+  r.tile:SetPoint("TOP", 0, -2)
+  r.tile:SetPoint("BOTTOM", 0, 2)
+  r.tile:SetPoint("RIGHT", r, "RIGHT", -24, 0)
+  r.tile:SetWidth(280)
+  r.tile:SetFrameLevel(r:GetFrameLevel())
+  r.thumbL = r.tile:CreateTexture(nil, "ARTWORK", nil, 1)
+  r.thumbL:SetPoint("TOPLEFT")
+  r.thumbL:SetPoint("BOTTOMRIGHT", r.tile, "BOTTOM", 0, 0)
+  r.thumbR = r.tile:CreateTexture(nil, "ARTWORK", nil, 1)
+  r.thumbR:SetPoint("TOPLEFT", r.tile, "TOP", 0, 0)
+  r.thumbR:SetPoint("BOTTOMRIGHT")
+  if CreateColor then
+    pcall(r.thumbL.SetGradient, r.thumbL, "HORIZONTAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 1))
+    pcall(r.thumbR.SetGradient, r.thumbR, "HORIZONTAL", CreateColor(1, 1, 1, 1), CreateColor(1, 1, 1, 0))
+  end
+  r.mark = r.tile:CreateTexture(nil, "ARTWORK", nil, 2)
+  r.mark:SetSize(22, 22)
   r.mark:SetPoint("CENTER", r.tile, "CENTER")
+  r.mark:SetAlpha(0.55)
   r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   r.nameFontObj = GameFontHighlight
-  r.name:SetPoint("TOPLEFT", r.frame, "TOPRIGHT", 8, -1)
+  r.name:SetPoint("BOTTOMLEFT", r, "LEFT", 10, 1)
   r.name:SetPoint("RIGHT", r, "RIGHT", -38, 0)
   r.name:SetJustifyH("LEFT")
   r.name:SetWordWrap(false)
@@ -385,10 +510,10 @@ local function dungeonRow(list, _)
   r.name:SetShadowOffset(0, 0)
   r.sub:SetShadowOffset(0, 0)
   r.prog:SetShadowOffset(0, 0)
-  -- An instance split into wings folds them under it (the game's +/- art, 16x16).
+  -- An instance split into wings folds them under it (the game's +/- art, 24x24 on the left).
   r.fold = r:CreateTexture(nil, "OVERLAY")
-  r.fold:SetSize(16, 16)
-  r.fold:SetPoint("RIGHT", -8, 0)
+  r.fold:SetSize(24, 24)
+  r.fold:SetPoint("LEFT", 6, 0)
   r:SetScript("OnClick", function(b)
     local it = b.item
     if not it then return end
@@ -425,10 +550,14 @@ local function paintDungeon(r, it)
   local d = group and it.inst or it
   -- Wings sit indented under their instance's folding card.
   local indent = (not group and d.wingOf) and WING_INDENT or 0
-  r.frame:ClearAllPoints()
-  r.frame:SetPoint("LEFT", 4 + indent, 0)
-  local art = D.SetArt(r.thumb, d, 52 / 30)
-  r.thumb:SetShown(art)
+  local leftPad = group and 34 or (10 + indent)
+  r.name:ClearAllPoints()
+  r.name:SetPoint("BOTTOMLEFT", r, "LEFT", leftPad, 1)
+  local w = r.tile:GetWidth() or 280
+  local h = math.max(1, (r:GetHeight() or 66) - 4)
+  local art = D.SetArt(r.thumbL, d, w / h, r.thumbR)
+  r.thumbL:SetShown(art)
+  r.thumbR:SetShown(art)
   r.mark:SetShown(not art)
   r.mark:SetTexture(SKULL)
   local cur = D.current
@@ -833,6 +962,12 @@ local function lootRow(list, _)
   r.head = inkText(r, "MORPHEUS", INK.header, 14)
   r.head:SetPoint("BOTTOMLEFT", 2, 4)
   r:SetScript("OnClick", function(b)
+    if b.item and b.item.spell then
+      local node = { link = { kind = "spell", id = b.item.spell } }
+      if ns.Links and ns.Links.TryRowLink(node) then return end
+      ns.OpenEntry("spell", b.item.spell)
+      return
+    end
     local id = b.item and b.item.id
     if not id then return end
     local node = { link = { kind = "item", id = id } }
@@ -840,7 +975,14 @@ local function lootRow(list, _)
     ns.OpenEntry("item", id)
   end)
   r:SetScript("OnEnter", function(b)
-    if b.item and b.item.id and ns.db.tooltips ~= false then ns.ShowItemTooltip(b, b.item.id, "ANCHOR_RIGHT") end
+    if not b.item or ns.db.tooltips == false then return end
+    if b.item.spell then
+      GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+      if not pcall(GameTooltip.SetSpellByID, GameTooltip, b.item.spell) then GameTooltip:SetText(b.item.name or "") end
+      GameTooltip:Show()
+    elseif b.item.id then
+      ns.ShowItemTooltip(b, b.item.id, "ANCHOR_RIGHT")
+    end
   end)
   r:SetScript("OnLeave", ns.HideTooltip)
   return r
@@ -853,6 +995,18 @@ local function paintLoot(r, it)
   r.hl:SetShown(row)
   if not row then
     r.head:SetText(it.header)
+    return
+  end
+  if it.spell then
+    r.icon:SetTexture(it.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+    local col = ns.Ink(C.link)
+    r.name:SetTextColor(col[1], col[2], col[3])
+    r.name:SetText(it.name or ns.Data.SpellName(it.spell))
+    local desc = ns.SpellDescription and ns.SpellDescription(it.spell)
+    r.sub:SetText(desc or (ns.T("Spell") .. " " .. it.spell))
+    r.pct:SetText("")
+    r.barBg:Hide()
+    r.bar:Hide()
     return
   end
   local item = ns.Data:Item(it.id)
@@ -932,6 +1086,15 @@ function D:ShowBoss(i)
   bp.info:SetText(table.concat(lines, "\n"))
   bp.npcBtn:SetShown(e.id ~= nil and not e.extra)
   local items = bossLootItems(e)
+  if not e.extra and e.id and ns.Data.NpcSpells then
+    local abs = ns.Data:NpcSpells(e.id)
+    if #abs > 0 then
+      items[#items + 1] = { header = ns.T("Abilities") }
+      for _, sp in ipairs(abs) do
+        items[#items + 1] = { spell = sp.id, name = sp.name, icon = sp.icon }
+      end
+    end
+  end
   bp.loot:SetItems(items)
   bp.loot:ScrollToTop()
   bp.lootEmpty:SetText(#items == 0 and ((#e.loot > 0) and "Nothing here your class can use" or "No loot data") or "")
@@ -1228,7 +1391,7 @@ function D:Build(content)
   self.count:SetPoint("BOTTOMRIGHT", -10, 8)
   self.count:SetJustifyH("LEFT")
 
-  self.list = RowList(left, 40, dungeonRow, paintDungeon)
+  self.list = RowList(left, 66, dungeonRow, paintDungeon)
   self.list:SetPoint("TOPLEFT", 6, -66)
   self.list:SetPoint("BOTTOMRIGHT", -6, 24)
   self.listEmpty = left:CreateFontString(nil, "OVERLAY", "GameFontDisable")

@@ -442,6 +442,10 @@ function O:Build(content)
     if ns.Professions and ns.Professions.tree and ns.Data.itemIndex then ns.Professions:BuildTree() end
     if ns.Quests and ns.Quests.tree then ns.Quests:BuildTree() end
     if ns.Npcs and ns.Npcs.tree and ns.Data.npcIndex then ns.Npcs:BuildTree() end
+    if ns.SetsTab and ns.SetsTab.tree then ns.SetsTab:BuildTree() end
+    if ns.FactionsTab and ns.FactionsTab.tree then ns.FactionsTab:BuildTree() end
+    if ns.Trainers and ns.Trainers.tree then ns.Trainers:BuildTree() end
+    if ns.Classes and ns.Classes.tree then ns.Classes:BuildTree() end
   end)
 
   local dat = header(right, "Integrations & Data", self.showAll, -14)

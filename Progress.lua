@@ -152,6 +152,44 @@ function P.ItemLine(id)
   if use == true and it.level > 0 and UnitLevel and UnitLevel("player") < it.level then
     return RED .. "You're below level " .. it.level .. "|r"
   end
+  local ckind, collected = P.ItemCollected(id)
+  if ckind ~= nil then
+    return collected and (GREEN .. ns.T("Collected") .. "|r") or (GREY .. ns.T("Not collected") .. "|r")
+  end
+  return nil
+end
+
+-- Returns kind ("mount"|"pet"|"toy"), collected (boolean) for collectible items, else nil.
+function P.ItemCollected(id)
+  if not id then return nil end
+  local MJ = _G.C_MountJournal
+  if MJ and MJ.GetMountFromItem and MJ.GetMountInfoByID then
+    local ok, mid = pcall(MJ.GetMountFromItem, id)
+    if ok and type(mid) == "number" and mid > 0 then
+      local r = { pcall(MJ.GetMountInfoByID, mid) }
+      if r[1] and r[2] then return "mount", r[12] and true or false end
+    end
+  end
+  local PJ = _G.C_PetJournal
+  local pet = ns.Data and ns.Data.PetInfo and ns.Data:PetInfo(id)
+  local species = pet and pet.species
+  if not species and PJ and PJ.GetPetInfoByItemID then
+    local r = { pcall(PJ.GetPetInfoByItemID, id) }
+    if r[1] and r[2] then species = tonumber(r[14]) or tonumber(r[13]) end
+  end
+  if species and PJ and PJ.GetNumCollectedInfo then
+    local ok, num = pcall(PJ.GetNumCollectedInfo, species)
+    if ok and type(num) == "number" then return "pet", num > 0 end
+  end
+  local isToy = (ns.Data and ns.Data.IsToy and ns.Data:IsToy(id))
+  if not isToy and _G.C_ToyBox and _G.C_ToyBox.GetToyInfo then
+    local ok, itemId = pcall(_G.C_ToyBox.GetToyInfo, id)
+    if ok and itemId then isToy = true end
+  end
+  if isToy and _G.PlayerHasToy then
+    local ok, has = pcall(_G.PlayerHasToy, id)
+    if ok then return "toy", has and true or false end
+  end
   return nil
 end
 

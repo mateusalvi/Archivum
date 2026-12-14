@@ -30,7 +30,7 @@ local PAGE_W = math.floor(PAGE_H * 810 / 646 * SQUEEZE + 0.5) -- 613
 local WIDTH = 2 * PAGE_W + 2 * SIDE    -- 1250
 -- Page margins, inside the art's border: its outer edge, at the spine.
 local OUTER, GUTTER = 38, 26
-local RIBBON_ROOM = 54                 -- page top kept for the ribbons
+local RIBBON_ROOM = 59                 -- page top kept for the ribbons
 local FOOT = 40                        -- page bottom margin, above its border
 local TILE = 512                       -- ParchmentTile's own size
 local MIN_SCALE, MAX_SCALE = 0.5, 2.0  -- as Options > Scale
@@ -54,7 +54,7 @@ ns.SPINE_GAP = 2 * GUTTER
 -- Ribbons: the 128 x 256 silk drawn as wide as each ribbon's icon and
 -- name need, the same scale both ways; only its lower end shows (cropped,
 -- never squeezed). Laid out between the cover's corner pieces.
-local RIBBON_LEN, RIBBON_LEN_ON = 38, 48  -- how far a ribbon hangs (the open tab's longer)
+local RIBBON_LEN, RIBBON_LEN_ON = 43, 53  -- how far a ribbon hangs (the open tab's longer)
 local RIBBON_GAP = 4                      -- between ribbons
 local RIBBON_PAD = 7                      -- inside a ribbon, each side
 local RIBBON_ICON = 14
@@ -70,7 +70,6 @@ local RIBBON_TINT = {
 }
 local DEFAULT_TINT = { 0.45, 0.30, 0.18 }
 
-local TITLE = "Archivum"
 -- A small icon before each tab's name: what the tab holds.
 local I = "Interface\\Icons\\"
 local TAB_ICON = {
@@ -80,11 +79,6 @@ local TAB_ICON = {
   inspector = I .. "INV_Misc_Spyglass_03", options = I .. "INV_Misc_Gear_01",
   sets = I .. "INV_Sword_39", -- Thunderfury, Blessed Blade of the Windseeker
 }
--- 64px icons with a border: crop to the picture (5..59) and draw it at
--- 14x14, the same scale both ways.
-local function iconText(path)
-  return "|T" .. path .. ":14:14:0:0:64:64:5:59:5:59|t "
-end
 
 -- Each tab module registers itself: builder(contentFrame) returns an api table
 -- that may define onShow().
@@ -416,6 +410,9 @@ local function newRibbon(f, key, text, icon)
   b.silk = tex(b, "ARTWORK", 0)
   b.silk:SetAllPoints()
   b.silk:SetTexture(ns.TEX.ribbon)
+  b.trim = tex(b, "ARTWORK", 1)
+  b.trim:SetAllPoints()
+  b.trim:SetTexture(ns.TEX.ribbonTrim)
   -- where it slips out from under the cover
   b.tuck = tex(b, "ARTWORK", 2)
   b.tuck:SetPoint("TOPLEFT")
@@ -446,10 +443,25 @@ local function newRibbon(f, key, text, icon)
   function b:FullWidth()
     return math.max(RIBBON_MIN, math.ceil(RIBBON_ICON + 3 + (self.label:GetStringWidth() or 0) + 2 * RIBBON_PAD))
   end
-  -- full: icon and name; else the icon alone (the name is in the tooltip).
-  function b:Fit(full)
+  -- full: icon and name; fixedW normalizes ribbon widths so every tab keeps the same art proportions.
+  function b:Fit(full, fixedW)
     self.full = full and true or false
-    self.w = full and self:FullWidth() or RIBBON_ICON_ONLY
+    if self.full then
+      self.w = fixedW or self:FullWidth()
+      local sc = ns.TextScale and ns.TextScale() or 1
+      if ns.ScaleFont then ns.ScaleFont(self.label, GameFontNormalSmall, sc) end
+      local maxTextW = self.w - RIBBON_ICON - 3 - 2 * RIBBON_PAD
+      local tw = self.label:GetStringWidth() or 0
+      if tw > maxTextW and maxTextW > 12 and self.label.SetFont and GameFontNormalSmall and GameFontNormalSmall.GetFont then
+        local bf, bs, bfl = GameFontNormalSmall:GetFont()
+        if bf and bs then
+          local fitPt = math.max(7, math.floor(bs * sc * (maxTextW / tw) * 0.96))
+          self.label:SetFont(bf, fitPt, bfl or "")
+        end
+      end
+    else
+      self.w = RIBBON_ICON_ONLY
+    end
     self:SetWidth(self.w)
     self:Paint()
   end
@@ -462,6 +474,7 @@ local function newRibbon(f, key, text, icon)
     local notch = isSimple and 0 or (22 * sc) -- the V cut at the ribbon's end
     self:SetHeight(len)
     self.silk:SetShown(not isSimple)
+    self.trim:SetShown(not isSimple)
     self.tuck:SetShown(not isSimple)
     self.simple:SetShown(isSimple)
     if isSimple then
@@ -476,19 +489,26 @@ local function newRibbon(f, key, text, icon)
         self.simple:SetBackdropBorderColor(0.55, 0.55, 0.55, 0.90)
       end
     else
-      -- the lower `len` px of the silk at its drawn scale
-      self.silk:SetTexCoord(0, 1, math.max(0, 1 - len / sc / 256), 1)
+      -- the lower `len` px of the silk and trim at their drawn scale
+      local v0 = math.max(0, 1 - len / sc / 256)
+      self.silk:SetTexCoord(0, 1, v0, 1)
+      self.trim:SetTexCoord(0, 1, v0, 1)
       local k = (self.lit and 1.12 or 0.86) * (hover and 1.12 or 1)
-      self.silk:SetVertexColor(math.min(1, tint[1] * k), math.min(1, tint[2] * k), math.min(1, tint[3] * k))
+      local cr, cg, cb = math.min(1, tint[1] * k), math.min(1, tint[2] * k), math.min(1, tint[3] * k)
+      self.silk:SetVertexColor(cr, cg, cb)
+      local tk = math.min(1, (self.lit and 1.00 or 0.88) * (hover and 1.08 or 1))
+      self.trim:SetVertexColor(tk, tk, tk)
     end
-    -- icon and name sit across the tab, above any ribbon notch
-    local y = -(len - notch) / 2 - (isSimple and 0 or 1)
+    -- icon and name sit centred in the cloth above the beveled V-notch hem
+    local y = isSimple and (-len / 2) or (-(len - notch - 5) / 2)
     self.icon:ClearAllPoints()
     self.label:ClearAllPoints()
     if self.full then
-      self.icon:SetPoint("LEFT", self, "TOPLEFT", RIBBON_PAD, y)
+      local tw = math.min(self.w - RIBBON_ICON - 3 - 2 * RIBBON_PAD, math.ceil(self.label:GetStringWidth() or 0))
+      local pad = math.max(RIBBON_PAD, math.floor((self.w - (RIBBON_ICON + 3 + tw)) / 2))
+      self.icon:SetPoint("LEFT", self, "TOPLEFT", pad, y)
       self.label:SetPoint("LEFT", self.icon, "RIGHT", 3, 0)
-      self.label:SetPoint("RIGHT", self, "TOPRIGHT", -RIBBON_PAD + 2, y)
+      self.label:SetPoint("RIGHT", self, "TOPRIGHT", -pad, y)
       self.label:Show()
     else
       self.icon:SetPoint("CENTER", self, "TOP", 0, y)
@@ -505,14 +525,10 @@ local function newRibbon(f, key, text, icon)
   b:SetScript("OnEnter", function(self)
     hover = true
     self:Paint()
-    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    GameTooltip:SetText((icon and iconText(icon) or "") .. text)
-    GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function(self)
     hover = false
     self:Paint()
-    GameTooltip:Hide()
   end)
   b:SetScript("OnClick", function()
     if SOUNDKIT and PlaySound then pcall(PlaySound, SOUNDKIT.IG_CHARACTER_INFO_TAB) end
@@ -656,7 +672,7 @@ function W:Create()
   simpleBg:EnableMouse(false)
   local sdiv = simpleBg:CreateTexture(nil, "ARTWORK")
   sdiv:SetWidth(1)
-  sdiv:SetPoint("TOP", simpleBg, "TOPLEFT", SIDE + PAGE_W, -TOP)
+  sdiv:SetPoint("TOP", simpleBg, "TOPLEFT", SIDE + PAGE_W, -TOP - 40)
   sdiv:SetPoint("BOTTOM", simpleBg, "BOTTOMLEFT", SIDE + PAGE_W, BOTTOM)
   sdiv:SetColorTexture(0.55, 0.55, 0.65, 0.45)
   simpleBg.div = sdiv
@@ -683,15 +699,66 @@ function W:Create()
 
   -- The title band above the book: title on the left, Search everything
   -- centred, inspect hint on the right.
-  local title = top:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  pcall(title.SetFont, title, ns.MORPHEUS, 26, "")
+  local TITLE_TEX = "Interface\\AddOns\\Archivum\\Media\\Title.tga"
+  local title = top:CreateTexture(nil, "OVERLAY")
+  title:SetSize(112, 28)
   -- at the band's left, aligned with the left page margin (clear of the corner piece)
   title:SetPoint("LEFT", top, "TOPLEFT", SIDE + OUTER, -BAND_MID)
-  title:SetJustifyH("LEFT")
-  title:SetText(TITLE)
-  title:SetTextColor(0.92, 0.76, 0.40)
-  title:SetShadowColor(0, 0, 0, 1)
-  title:SetShadowOffset(1, -1)
+  title:SetTexture(TITLE_TEX)
+  title:SetVertexColor(0.95, 0.85, 0.56)
+  local glow = top:CreateTexture(nil, "ARTWORK", nil, -1)
+  glow:SetPoint("CENTER", title, "CENTER", 0, 0)
+  glow:SetSize(146, 36)
+  glow:SetTexture("Interface\\AddOns\\Archivum\\Media\\TitleGlow.tga")
+  glow:SetBlendMode("ADD")
+  glow:SetVertexColor(1.0, 0.86, 0.45, 0.50)
+  if glow.CreateAnimationGroup then
+    local ag = glow:CreateAnimationGroup()
+    ag:SetLooping("BOUNCE")
+    local a1 = ag:CreateAnimation("Alpha")
+    a1:SetFromAlpha(0.32)
+    a1:SetToAlpha(0.68)
+    a1:SetDuration(2.4)
+    a1:SetSmoothing("IN_OUT")
+    ag:Play()
+  end
+  local sweepBox = CreateFrame("Frame", nil, top)
+  sweepBox:SetAllPoints(title)
+  if sweepBox.SetClipsChildren then sweepBox:SetClipsChildren(true) end
+  local sweep = sweepBox:CreateTexture(nil, "OVERLAY", nil, 1)
+  sweep:SetPoint("CENTER", sweepBox, "LEFT", -24, 0)
+  sweep:SetSize(22, 68)
+  sweep:SetTexture("Interface\\Cooldown\\star4")
+  sweep:SetBlendMode("ADD")
+  sweep:SetVertexColor(1.0, 0.84, 0.42, 0.22)
+  if sweep.SetRotation then sweep:SetRotation(-math.rad(45)) end
+  if sweepBox.CreateMaskTexture and sweep.AddMaskTexture then
+    local mask = sweepBox:CreateMaskTexture()
+    mask:SetAllPoints(title)
+    mask:SetTexture(TITLE_TEX, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    sweep:AddMaskTexture(mask)
+  end
+  if sweep.CreateAnimationGroup then
+    local sg = sweep:CreateAnimationGroup()
+    sg:SetLooping("NONE")
+    local mv = sg:CreateAnimation("Translation")
+    mv:SetOffset(160, 0)
+    mv:SetDuration(4.8)
+    mv:SetSmoothing("IN_OUT")
+    local waitPending = false
+    sg:SetScript("OnFinished", function()
+      if waitPending then return end
+      waitPending = true
+      C_Timer.After(2 + math.random() * 3, function()
+        waitPending = false
+        if sweepBox:IsVisible() then sg:Play() end
+      end)
+    end)
+    sweepBox:SetScript("OnShow", function()
+      if not sg:IsPlaying() and not waitPending then sg:Play() end
+    end)
+    sg:Play()
+  end
   local close = ns.TryTemplate("Button", nil, top, "UIPanelCloseButton")
     or ns.FlatButton(top, "X", 26, 24, function() f:Hide() end)
   close:SetPoint("TOPRIGHT", top, "TOPRIGHT", -4, -4)
@@ -864,20 +931,21 @@ end
 -- fit; where they don't (a long language), only the open tab's name shows.
 function W:LayoutRibbons()
   local f = self.frame
-  if not (f and f.Tabs) then return end
+  if not (f and f.Tabs and #f.Tabs > 0) then return end
   local x0, x1 = CORNER + 2, WIDTH - CORNER - 2
-  local left, right = {}, {}
+  local sc = ns.TextScale and ns.TextScale() or 1
+  local left, right, maxW = {}, {}, 0
   for _, b in ipairs(f.Tabs) do
+    if ns.ScaleFont then ns.ScaleFont(b.label, GameFontNormalSmall, sc) end
+    maxW = math.max(maxW, b:FullWidth())
     if b.right then right[#right + 1] = b else left[#left + 1] = b end
   end
-  local need = 0
-  for _, b in ipairs(left) do need = need + b:FullWidth() + RIBBON_GAP end
-  local rightW = 0
-  for _, b in ipairs(right) do rightW = rightW + b:FullWidth() + RIBBON_GAP end
-  local roomy = need + rightW <= x1 - x0 + RIBBON_GAP
+  local maxPerTab = math.floor((x1 - x0 - (#f.Tabs - 1) * RIBBON_GAP) / #f.Tabs)
+  local uniformW = math.max(RIBBON_MIN, math.min(maxW, maxPerTab))
+  local roomy = uniformW * #f.Tabs + (#f.Tabs - 1) * RIBBON_GAP <= x1 - x0
   local x = x0
   for _, b in ipairs(left) do
-    b:Fit(roomy or b.lit)
+    b:Fit(roomy or b.lit, uniformW)
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", f, "TOPLEFT", x, -TOP - RIBBON_DROP)
     x = x + b.w + RIBBON_GAP
@@ -885,7 +953,7 @@ function W:LayoutRibbons()
   x = x1
   for k = #right, 1, -1 do
     local b = right[k]
-    b:Fit(roomy or b.lit)
+    b:Fit(roomy or b.lit, uniformW)
     b:ClearAllPoints()
     b:SetPoint("TOPRIGHT", f, "TOPLEFT", x, -TOP - RIBBON_DROP)
     x = x - b.w - RIBBON_GAP

@@ -1,8 +1,8 @@
-# Archivum — Session Handoff (v0.16.3)
+# Archivum — Session Handoff (v0.16.6)
 
 ## Overview
 - **Addon:** `Archivum` (formerly Forever Codex), a World of Warcraft: Forever addon (Midnight Retail engine, Interface `16001`, Lua `5.1`) by **Comitê da Tocha**.
-- **Version:** `0.16.3` (`Archivum.toc`)
+- **Version:** `0.16.6` (`Archivum.toc`)
 - **Tabs:** `Items`, `Professions`, `Quests`, `NPCs`, `Zones`, `Factions`, `Sets`, `Classes`, `Trainers`, `Dungeons`, `Inspector`, `Options`.
 - **External Data Libraries:** `ForeverDB`, `ForeverDB_Full`, `ForeverDB_Locales`, `QuestieDB`, `AtlasLootClassic` (all optional; `Data.lua` is the single module that reads raw `ForeverDB` tables).
 

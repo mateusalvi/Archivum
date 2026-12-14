@@ -264,10 +264,21 @@ ns.FactionsTab = Browse({
       end
       return nil
     end
+    local showAll = ns.db and ns.db.showAll
+    local allFactions = {}
+    for id, quests in pairs(fq) do allFactions[id] = #quests end
+    local fr = ns.Data.factionRewards and ns.Data.factionRewards.byFaction
+    for id in pairs(fr or {}) do allFactions[id] = allFactions[id] or 0 end
+    for _, tbl in ipairs({ "repitem", "kovrep", "repkill" }) do
+      for id in pairs(ns.Data:Table(tbl) or {}) do
+        local fid = tonumber(id)
+        if fid then allFactions[fid] = allFactions[fid] or 0 end
+      end
+    end
     local groups, shown = {}, 0
-    for id, quests in pairs(fq) do
+    for id, qCount in pairs(allFactions) do
       local name = ns.Data:Name("faction", id)
-      if match(f, name) then
+      if match(f, name) and (showAll or not ns.Data:IsUnobtainable("faction", id, name)) then
         local gk = FACTION_GROUP[id] or "Other"
         local g = groups[gk]
         if not g then
@@ -277,7 +288,7 @@ ns.FactionsTab = Browse({
         -- 0.13: your standing as a bar; the quest count for factions not met yet.
         local rep = ns.Progress.RepInfo(id)
         g.children[#g.children + 1] = { key = "ft:f:" .. id, label = name, kind = "faction", id = id,
-                                        icon = FACTION_ICON, rep = rep, right = (not rep) and tostring(#quests) or nil }
+                                        icon = FACTION_ICON, rep = rep, right = (not rep and qCount > 0) and tostring(qCount) or nil }
         g.count = g.count + 1
         shown = shown + 1
       end
@@ -338,7 +349,7 @@ ns.SetsTab = Browse({
   nodes = function(f)
     local groups, shown = {}, 0
     for id, s in pairs(ns.Data:ItemSets()) do
-      if match(f, s.name) then
+      if match(f, s.name) and not ns.Data:HideSet(id, s) then
         local gk = setArmor(s)
         local g = groups[gk]
         if not g then
